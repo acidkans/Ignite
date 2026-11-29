@@ -638,7 +638,7 @@ export default function RealizacjaPanel({
             odwiedz(SYNTHETIC_ROOT);
             const wTabeli = new Set(wgDrzewa);
             const pozycje = [...wgDrzewa, ...liscie.filter(l => !wTabeli.has(l))];
-            const zoom = zakresId !== SYNTHETIC_ROOT && idx.nodeById[zakresId] ? nazwaWyswietlana(idx.nodeById[zakresId], true) : '';
+            const zoom = zakresId !== SYNTHETIC_ROOT && idx.nodeById[zakresId] ? nazwaWyswietlana(idx.nodeById[zakresId]) : '';
             await eksportPozycjiXlsx({ liscie: pozycje, rowOf, actualsOf, galazOf, orderName, zakres: zoom });
         } catch (e) {
             console.error('[RealizacjaPanel] eksport pozycji:', e);
