@@ -1622,34 +1622,24 @@ export default function UnifiedWbsPanel({ nodeId, versionId, onWbsUpdate, onWbsD
             openExport({ title: 'Materiały (Excel)', defaultFilename: `${safeFileBase()}_materialy.xlsx`, makeArtifact: () => materialsExportFn.current?.(), oneDriveFolderKey: 'materials' });
             return;
         }
-        if (kind === 'budget' && budgetCostsOnly) {
-            // Same koszty: narzut/cena ofertowa nie trafiają do pliku, więc bramka
-            // braków wyceny nie ma tu sensu.
+        if (kind === 'budget') {
+            // Budżet Excel to dokument wewnętrzny (analiza) — bez bramki braków
+            // wyceny: zawsze eksport z wartościami, nawet gdy koszt/narzut = 0.
             exportNoPricesRef.current = false;
             openExport({
-                title: 'Analiza projektu (Excel) — SAME KOSZTY',
-                defaultFilename: costsOnlyFilename(`${safeFileBase()}_budzet.xlsx`),
+                title: budgetCostsOnly ? 'Analiza projektu (Excel) — SAME KOSZTY' : 'Analiza projektu (Excel)',
+                defaultFilename: budgetCostsOnly ? costsOnlyFilename(`${safeFileBase()}_budzet.xlsx`) : `${safeFileBase()}_budzet.xlsx`,
                 makeArtifact: handleExportBudgetExcel,
                 oneDriveFolderKey: 'root:finance',
             });
             return;
         }
         if (!(await guardPricingBeforeExport())) return;
-        if (kind === 'oferta') {
-            const fn = `Airtel_oferta_${safeFileBase()}.xlsx`;
-            openExport({
-                title: exportNoPricesRef.current ? 'Tabele oferty (Excel) — BEZ CEN' : 'Tabele oferty (Excel)',
-                defaultFilename: exportNoPricesRef.current ? noPricesFilename(fn) : fn,
-                makeArtifact: handleExportOfertaWbsExcel,
-                oneDriveFolderKey: 'root:finance',
-            });
-            return;
-        }
-        const fn = `${safeFileBase()}_budzet.xlsx`;
+        const fn = `Airtel_oferta_${safeFileBase()}.xlsx`;
         openExport({
-            title: exportNoPricesRef.current ? 'Analiza projektu (Excel) — BEZ CEN' : 'Analiza projektu (Excel)',
+            title: exportNoPricesRef.current ? 'Tabele oferty (Excel) — BEZ CEN' : 'Tabele oferty (Excel)',
             defaultFilename: exportNoPricesRef.current ? noPricesFilename(fn) : fn,
-            makeArtifact: handleExportBudgetExcel,
+            makeArtifact: handleExportOfertaWbsExcel,
             oneDriveFolderKey: 'root:finance',
         });
     };
