@@ -1,3 +1,9 @@
+## 2026-11-29 — feat(realizacja): Macierz z filtrem tabeli po dowolnym fragmencie tekstu (bez wielkosci liter i polskich znakow) i po statusie zakupu / robot, bez kolumn Terminy i Sygnaly (v2026.11.29.1527)
+
+### słownik
+- dodano `realizacja-macierz-filtr` — pole filtra nad tabelą Macierzy i `bezOgonkow()` w `RealizacjaPanel.jsx`
+- dodano `realizacja-macierz-filtr-statusu` — listy „Zakup” i „Roboty” nad tabelą Macierzy (`KOLEJNOSC_STATUSOW`, porównanie z `osEtykieta`)
+
 ## 2026-11-29 — feat(realizacja): eksport pozycji WBS z zakupami - arkusz Wynik na dzien DD.MM (poniesione) i nowy arkusz Wyniki prognozowane z wierszem Prognoza pozycji, krotsza nazwa pliku <zamowienie>_zakupy.xlsx (v2026.11.29.1444)
 
 ### architektura / API
