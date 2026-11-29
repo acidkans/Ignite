@@ -2058,6 +2058,8 @@ ${ganttSectionHtml}
     // eksport budżetu i eksport tabel WBS.
     // opts.discountRef — adres komórki (np. "'Podsumowanie'!$B$7"), z której arkusz
     // pobiera rabat całościowy; bez niego rabat jest wpisany jako stała liczba.
+    // opts.skipPricingCheck — pomija walidację braków wyceny (eksport budżetu do
+    // Excel to analiza wewnętrzna, idzie zawsze z wartościami).
     // Zwraca m.in. `ref` — geometrię arkusza (litery kolumn, zakres danych), żeby
     // arkusz „Podsumowanie" mógł liczyć formułami z tego arkusza, a nie z aplikacji.
     const appendBudgetSheet = (workbook, opts = {}) => {
@@ -2069,7 +2071,7 @@ ${ganttSectionHtml}
         // W trybie „bez cen" (użytkownik świadomie eksportuje mimo braków) arkusz
         // powstaje normalnie, a wartości znikają dopiero w `stripPricesFromWorkbook`
         // tuż przed zapisem pliku — dzięki temu nie ma dwóch ścieżek budowania.
-        const invalidRows = validateBudgetPricing();
+        const invalidRows = opts.skipPricingCheck ? [] : validateBudgetPricing();
         if (invalidRows.length && !exportNoPricesRef.current) return { ok: false, empty: false, invalidRows };
 
         // Przelicz tak samo jak BudgetTable (calcDerived: uc×qty).
@@ -3401,17 +3403,9 @@ ${ganttSectionHtml}
         const summarySheet = workbook.addWorksheet('Podsumowanie');
         // Rabat całościowy w arkuszu „Budżet" bierze się z Podsumowania (B7) — jedno
         // źródło prawdy; edycja rabatu w Podsumowaniu przelicza oba arkusze.
-        const budget = appendBudgetSheet(workbook, { discountRef: `'Podsumowanie'!$B$7` });
+        const budget = appendBudgetSheet(workbook, { discountRef: `'Podsumowanie'!$B$7`, skipPricingCheck: true });
         if (budget.empty) {
             alert('Brak danych budżetowych do eksportu.');
-            return;
-        }
-        if (!budget.ok) {
-            alert(
-                `Eksport budżetu wstrzymany — ${budget.invalidRows.length} pozycji wymaga uzupełnienia:\n\n` +
-                budget.invalidRows.join('\n') +
-                `\n\nUzupełnij koszt jednostkowy i narzut tych pozycji, po czym ponów eksport.`
-            );
             return;
         }
         const { rows, summary, qaSheetRows, ref: bref } = budget;
