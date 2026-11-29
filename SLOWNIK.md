@@ -2582,8 +2582,8 @@ Widoczny tylko dla adresów z `REALIZATION_NEW_PREVIEW_EMAILS`.
 | ui-stan | orphanEntries (wpisy poza baseline do eksportu) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-orphan-entries |
 | ui-funkcja | DeltaLine (Δ w kolumnie Koszt całkowity) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-delta-line |
 | ui-funkcja | offerStatusMetaOf (status oferty z „Poza baseline”) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-offer-status-meta |
-| ui-formularz | EntryForm (nowy wpis jako ostatni wiersz szuflady) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-entry-form |
-| ui-funkcja | ostrzeżenie o niezapisanym wpisie przy kliknięciu poza formularzem EntryForm | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-entry-form-unsaved |
+| ui-modal | EntryForm (modal nowego wpisu zakupu/wykonania, otwierany z nagłówka szuflady) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-entry-form |
+| ui-funkcja | ostrzeżenie o niezapisanym wpisie przy Esc lub kliku w tło modala EntryForm | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-entry-form-unsaved |
 | ui-modal | UnsavedEntryModal (Zapisz / Wróć / Odrzuć niezapisany wpis szuflady) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-unsaved-entry-modal |
 | ui-funkcja | searchTermsOf (fraza wyszukiwarki nagłówka → słowa) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-search-terms |
 | ui-funkcja | numSearchText (kwota w kilku zapisach do wyszukiwania) | apps/frontend/src/components/shared/RealizationNewTab.jsx | @anchor realization-new-search-number |
