@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChevronDown, Plus, Search, Loader2, CheckCircle2, XCircle, X } from 'lucide-react';
 import { shortCompanyName } from './wbs/realizationShared';
 import { API_URL } from '../../config';
@@ -141,6 +141,58 @@ export default function SupplierPicker({
 
   const resetCreate = () => { setCreateMode(false); setNipInput(''); setFreeName(''); setNipPreview(null); setError(''); };
 
+  // @anchor supplier-picker-auto-create — wpisana w wyszukiwarkę nazwa, której NIE MA na liście,
+  // dopisuje się sama jako dostawca bez NIP: Enter, Tab, klik obok albo zamknięcie listy.
+  // Wcześniej trzeba było kliknąć „bez NIP" i przepisać tę samą nazwę drugi raz. Tylko przy
+  // ZEROWYM dopasowaniu — gdy coś pasuje, nowa nazwa może być literówką istniejącego, więc
+  // wtedy dopisanie zostaje jawnym przyciskiem. Esc porzuca wpisaną nazwę bez tworzenia.
+  const qTrim = query.trim();
+  const brakNaLiscie = !createMode && qTrim.length >= 2 && filtered.length === 0;
+  const jestDokladnie = suppliers.some((s) => String(s.name || '').trim().toLowerCase() === qTrim.toLowerCase());
+  const handleAutoCreate = async (name) => {
+    if (busy || !name) return;
+    setBusy(true); setError('');
+    try {
+      const res = await fetch(`${API_URL}/suppliers`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ name }) });
+      const data = await res.json();
+      if (!res.ok) { setError(data?.message || 'Nie udało się utworzyć dostawcy'); setOpen(true); return; }
+      await fetchSuppliers();
+      onChange?.(data);
+      setQuery(''); resetCreate(); setOpen(false);
+    } catch {
+      setError('Błąd zapisu dostawcy'); setOpen(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Zamknięcie listy (klik obok, ponowny klik w pole) dopisuje nazwę spoza listy.
+  const zamknij = () => {
+    if (brakNaLiscie) { setOpen(false); handleAutoCreate(qTrim); return; }
+    setOpen(false); resetCreate();
+  };
+  const rootRef = useRef(null);
+  const zamknijRef = useRef(zamknij);
+  zamknijRef.current = zamknij;
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) zamknijRef.current(); };
+    document.addEventListener('mousedown', onDown, true);
+    return () => document.removeEventListener('mousedown', onDown, true);
+  }, [open]);
+  const onSearchKey = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (brakNaLiscie) handleAutoCreate(qTrim);
+      else if (filtered.length === 1) { onChange?.(filtered[0]); setQuery(''); setOpen(false); }
+    } else if (e.key === 'Tab') {
+      zamknij();
+    } else if (e.key === 'Escape') {
+      // stopPropagation — Esc ma zamknąć samą listę, nie modal, w którym picker stoi.
+      e.preventDefault(); e.stopPropagation();
+      setQuery(''); setOpen(false); resetCreate();
+    }
+  };
+
   // @anchor supplier-picker-clear — wyczyszczenie wyboru: pole wraca do pustego
   // („Wybierz dostawcę…"), consumer dostaje `onChange(null)`. Dwie drogi: krzyżyk
   // przy wybranej wartości i przycisk „bez dostawcy" w wierszu skrótów nad listą.
@@ -148,11 +200,11 @@ export default function SupplierPicker({
   const clearable = !!selected && !disabled;
 
   return (
-    <div className={`relative ${textClass}`}>
+    <div ref={rootRef} className={`relative ${textClass}`}>
       <button
         type="button"
-        disabled={disabled}
-        onClick={() => { setOpen(!open); resetCreate(); }}
+        disabled={disabled || busy}
+        onClick={() => { if (open) zamknij(); else { setOpen(true); resetCreate(); } }}
         title={selected ? `${selected.name}${selected.nip ? ` (NIP ${selected.nip})` : ''}` : placeholder}
         className={`w-full flex items-center justify-between border disabled:opacity-50 disabled:cursor-not-allowed ${t.trigger} ${sz.trigger} ${clearable ? sz.padded : sz.bare}`}
       >
@@ -184,7 +236,8 @@ export default function SupplierPicker({
                 <input
                   autoFocus
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => { setQuery(e.target.value); setError(''); }}
+                  onKeyDown={onSearchKey}
                   placeholder="Szukaj po nazwie lub NIP…"
                   className={`w-full outline-none ${textClass} bg-transparent ${t.triggerText}`}
                 />
@@ -204,12 +257,22 @@ export default function SupplierPicker({
                   <span className="italic text-gray-500">bez dostawcy</span>
                 </button>
               </div>
+              {qTrim.length >= 2 && !jestDokladnie && (
+                <button type="button" disabled={busy} onClick={() => handleAutoCreate(qTrim)}
+                  title={brakNaLiscie ? 'Nie ma na liście — zostanie dodany bez NIP (Enter, Tab albo klik obok)' : 'Dodaj nowego dostawcę bez NIP'}
+                  className={`w-full flex items-center gap-1.5 text-left px-3 py-2 border-b ${t.divider} ${t.addNip} disabled:opacity-50`}>
+                  {busy ? <Loader2 size={12} className="animate-spin shrink-0" /> : <Plus size={12} className="shrink-0" />}
+                  <span className="truncate">Dodaj „{qTrim}” bez NIP</span>
+                  {brakNaLiscie && <span className="ml-auto shrink-0 text-xs text-gray-500">Enter</span>}
+                </button>
+              )}
+              {error && <div className="px-3 py-1.5 text-xs text-red-500">{error}</div>}
               <div className="max-h-48 overflow-y-auto">
                 {filtered.map((s) => (
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => { onChange?.(s); setOpen(false); }}
+                    onClick={() => { onChange?.(s); setQuery(''); setOpen(false); }}
                     className={`w-full text-left px-3 py-2 ${t.item} ${s.id === value ? t.itemSelected : ''}`}
                   >
                     <span className={s.isActive ? t.itemText : 'text-gray-500 line-through'} title={shortNames ? s.name : undefined}>{shortNames ? shortCompanyName(s.name) : s.name}</span>
@@ -219,7 +282,7 @@ export default function SupplierPicker({
                     )}
                   </button>
                 ))}
-                {filtered.length === 0 && <div className="px-3 py-2 text-gray-400">Brak dostawców</div>}
+                {filtered.length === 0 && !brakNaLiscie && <div className="px-3 py-2 text-gray-400">Brak dostawców</div>}
               </div>
             </>
           )}
