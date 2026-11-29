@@ -2077,6 +2077,7 @@ Plan: `docs/REALIZACJA-MVP-PLAN.md`. Kokpit + Macierz w zakładce „Realizacja�
 | ui-funkcja | handleNipLookup | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-nip-lookup |
 | ui-funkcja | handleCreate | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-create |
 | ui-funkcja | clearSupplier | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-clear |
+| ui-funkcja | handleAutoCreate (dostawca spoza listy dopisywany bez NIP: Enter / Tab / klik obok) | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-auto-create |
 | ui-propsy | SupplierPicker.textClass | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-text-class |
 | ui-propsy | SupplierPicker.size (md / sm / xs) | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-size |
 | ui-propsy | SupplierPicker.placeholder | apps/frontend/src/components/shared/SupplierPicker.jsx | @anchor supplier-picker-placeholder |

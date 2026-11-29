@@ -1,3 +1,11 @@
+## 2026-11-29 — feat(dostawcy): nazwa spoza listy w wyborze dostawcy dopisywana automatycznie jako dostawca bez NIP (Enter / Tab / klik obok), Esc porzuca, klik poza lista ja zamyka (v2026.11.29.1018)
+
+### słownik
+- dodano `supplier-picker-auto-create` — `handleAutoCreate()` w `SupplierPicker.jsx`: dostawca spoza listy tworzony bez NIP z wpisanej nazwy
+
+### wytyczne
+- `ui-funkcja` `handleAutoCreate` — automatycznie tylko przy ZEROWYM dopasowaniu (min. 2 znaki); gdy coś pasuje częściowo, dopisanie zostaje jawnym przyciskiem, bo nowa nazwa może być literówką istniejącego dostawcy
+
 ## 2026-11-29 — feat(realizacja): nowy zakup / wykonanie w szufladzie Zrealizowane zakupy dodawany przez modal z etykietami pol zamiast pustego wiersza tabeli (v2026.11.29.1002)
 
 ### słownik
