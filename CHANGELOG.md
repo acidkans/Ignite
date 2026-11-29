@@ -1,3 +1,15 @@
+## 2026-11-29 — feat(realizacja): planowane fakturowanie (cena ofertowa pozycji) - kolumna Fakt. plan. w Macierzy z suma w naglowku galezi oraz kolumna w eksporcie (Podsumowanie galezi i arkusze szczegolowe), Plan w Podsumowaniu to Plan kosztow (v2026.11.29.1639)
+
+### architektura / API
+- `ui-kolumna` „Planowane fakturowanie” — w wierszach „Pozycja” arkuszy „Wynik na dzień DD.MM” i „Wyniki prognozowane” (`offerPriceOf`), w ich sumach `SUMIFS` oraz w „Podsumowaniu” (SUMIFS per gałąź główna, Razem = SUM); w Podsumowaniu kolumna „Plan” to teraz „Plan kosztów”
+- `ui-kolumna` „Fakt. plan.” w Macierzy Realizacji — przed kolumną Plan; nagłówek gałęzi pokazuje „plan … · fakt. …”; kwota wchodzi też do filtra tekstowego
+
+### słownik
+- dodano `eksport-pozycji-fakturowanie`, `realizacja-macierz-fakturowanie`
+
+### wytyczne
+- `ui-kolumna` „Planowane fakturowanie” — ta sama formuła co „Przychód (oferta)” w Kokpicie (`offerPriceOf`), pozycja spoza baseline ma 0; suma musi się zgadzać z kafelkiem Kokpitu
+
 ## 2026-11-29 — feat(realizacja): eksport pozycji WBS - arkusz Podsumowanie z galeziami glownymi, plan vs realizacja na dzien i kolumna roznicy (formuly SUMIFS z arkusza wyniku) (v2026.11.29.1616)
 
 ### architektura / API

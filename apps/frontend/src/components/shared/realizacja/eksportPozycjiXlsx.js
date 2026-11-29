@@ -6,7 +6,7 @@
 //   „Wynik na dzień DD.MM"  — tylko koszty poniesione (zakupy planowe i pozaplanowe),
 //   „Wyniki prognozowane"   — to samo plus wiersz „Prognoza" pozycji, czyli koszt całkowity.
 import ExcelJS from 'exceljs';
-import { TYPE_META, ENTRY_STATUS, ENTRY_STATUS_META, entryStatusOf, planUnitOf } from '../wbs/realizationShared';
+import { TYPE_META, ENTRY_STATUS, ENTRY_STATUS_META, entryStatusOf, planUnitOf, offerPriceOf } from '../wbs/realizationShared';
 import { excelMoneyFmt } from '../../../utils/currency';
 
 const R2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
@@ -60,9 +60,12 @@ function wypelnijPodsumowanie(ps, wsWynik, { liscie, rowOf, actualsOf, glownaOf,
     ps.columns = [
         { header: 'Gałąź główna', key: 'galaz', width: 48 },
         { header: 'Pozycje', key: 'ile', width: 10 },
-        { header: 'Plan', key: 'plan', width: 18 },
+        // @anchor eksport-pozycji-fakturowanie — planowane fakturowanie = cena ofertowa pozycji (`offerPriceOf`):
+        // tyle wystawimy klientowi; pozycja spoza baseline nie była w ofercie, więc ma 0.
+        { header: 'Planowane fakturowanie', key: 'faktura', width: 20 },
+        { header: 'Plan kosztów', key: 'plan', width: 18 },
         { header: `Realizacja na dzień ${ddmm}`, key: 'real', width: 22 },
-        { header: 'Różnica (realizacja − plan)', key: 'delta', width: 24 },
+        { header: 'Różnica (realizacja − plan kosztów)', key: 'delta', width: 24 },
     ];
     const naglowek = ps.getRow(1);
     naglowek.font = { bold: true };
@@ -74,9 +77,10 @@ function wypelnijPodsumowanie(ps, wsWynik, { liscie, rowOf, actualsOf, glownaOf,
     for (const l of liscie) {
         const g = glownaOf(l);
         const k = `${g.wprost ? 1 : 0}|${g.klucz}`;
-        if (!grupy.has(k)) grupy.set(k, { ...g, ile: 0, plan: 0, real: 0 });
+        if (!grupy.has(k)) grupy.set(k, { ...g, ile: 0, faktura: 0, plan: 0, real: 0 });
         const x = grupy.get(k);
         x.ile += 1;
+        x.faktura += R2(offerPriceOf(l));
         x.plan += R2(rowOf(l).planValue);
         x.real += R2(actualsOf(l).filter(e => entryStatusOf(e) !== ENTRY_STATUS.FORECAST).reduce((s, e) => s + wartoscWpisu(e), 0));
     }
@@ -99,17 +103,19 @@ function wypelnijPodsumowanie(ps, wsWynik, { liscie, rowOf, actualsOf, glownaOf,
         ps.addRow({
             galaz: g.wprost ? (zakres ? `${zakres} — pozycje bez podgałęzi` : (g.klucz || 'Pozycje bez gałęzi')) : g.nazwa,
             ile: { formula: licz, result: g.ile },
+            faktura: { formula: suma('faktura'), result: R2(g.faktura) },
             plan: { formula: suma('plan'), result: R2(g.plan) },
             real: { formula: suma('real'), result: R2(g.real) },
             delta: { formula: `${L('real')}${n}-${L('plan')}${n}`, result: R2(g.real - g.plan) },
         });
     }
     const ostatni = ps.rowCount;
-    const sumy = [...grupy.values()].reduce((s, g) => ({ ile: s.ile + g.ile, plan: s.plan + g.plan, real: s.real + g.real }), { ile: 0, plan: 0, real: 0 });
+    const sumy = [...grupy.values()].reduce((s, g) => ({ ile: s.ile + g.ile, faktura: s.faktura + g.faktura, plan: s.plan + g.plan, real: s.real + g.real }), { ile: 0, faktura: 0, plan: 0, real: 0 });
     const n = ostatni + 1;
     const razem = ps.addRow({
         galaz: 'Razem',
         ile: { formula: `SUM(${L('ile')}${pierwszy}:${L('ile')}${ostatni})`, result: sumy.ile },
+        faktura: { formula: `SUM(${L('faktura')}${pierwszy}:${L('faktura')}${ostatni})`, result: R2(sumy.faktura) },
         plan: { formula: `SUM(${L('plan')}${pierwszy}:${L('plan')}${ostatni})`, result: R2(sumy.plan) },
         real: { formula: `SUM(${L('real')}${pierwszy}:${L('real')}${ostatni})`, result: R2(sumy.real) },
         delta: { formula: `${L('real')}${n}-${L('plan')}${n}`, result: R2(sumy.real - sumy.plan) },
@@ -117,12 +123,15 @@ function wypelnijPodsumowanie(ps, wsWynik, { liscie, rowOf, actualsOf, glownaOf,
     razem.font = { bold: true };
     razem.eachCell({ includeEmpty: true }, c => { c.border = { top: { style: 'thin' } }; });
     ps.addRow({});
-    const opis = ps.addRow({ galaz: `Realizacja = zakupy poniesione (planowe i pozaplanowe) bez prognozy, liczone formułami z arkusza „${wsWynik.name}”. Różnica > 0 = przekroczenie planu.` });
-    opis.getCell('galaz').font = { italic: true, size: 9, color: { argb: 'FF666666' } };
+    const opisy = [
+        'Planowane fakturowanie = cena ofertowa pozycji (pozycje spoza baseline nie były w ofercie — 0).',
+        `Realizacja = zakupy poniesione (planowe i pozaplanowe) bez prognozy, liczone formułami z arkusza „${wsWynik.name}”. Różnica > 0 = przekroczenie planu kosztów.`,
+    ].map(t => ps.addRow({ galaz: t }));
+    for (const opis of opisy) opis.getCell('galaz').font = { italic: true, size: 9, color: { argb: 'FF666666' } };
 
-    ['plan', 'real', 'delta'].forEach(k => { ps.getColumn(k).numFmt = excelMoneyFmt(); });
+    ['faktura', 'plan', 'real', 'delta'].forEach(k => { ps.getColumn(k).numFmt = excelMoneyFmt(); });
     ps.getColumn('galaz').alignment = { wrapText: true, vertical: 'top' };
-    opis.getCell('galaz').alignment = { wrapText: false };
+    for (const opis of opisy) opis.getCell('galaz').alignment = { wrapText: false };
     ps.addConditionalFormatting({
         ref: `${L('delta')}${pierwszy}:${L('delta')}${n}`,
         rules: [
@@ -157,6 +166,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
         { header: 'Kwota planowana', key: 'plan', width: 16 },
         { header: zPrognoza ? 'Kwota z prognozą' : 'Kwota realizacji', key: 'real', width: 16 },
         { header: zPrognoza ? 'Δ z prognozą − plan' : 'Δ realizacja − plan', key: 'delta', width: 17 },
+        { header: 'Planowane fakturowanie', key: 'faktura', width: 18 },
         { header: 'Komentarz realizacji', key: 'komentarz', width: 60 },
     ];
     const L = (k) => ws.getColumn(k).letter;
@@ -165,7 +175,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
     naglowek.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
     naglowek.alignment = { vertical: 'middle', wrapText: true };
 
-    const sPlan = { b: 0, p: 0 }, sReal = { b: 0, p: 0 };
+    const sPlan = { b: 0, p: 0 }, sReal = { b: 0, p: 0 }, sFakt = { b: 0, p: 0 };
     let sZakupy = 0, sPrognoza = 0;
     for (const l of liscie) {
         const { r, planValue, card } = rowOf(l);
@@ -181,7 +191,8 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
         const poniesione = R2(zakupy.reduce((s, e) => s + wartoscWpisu(e), 0));
         const real = R2(poniesione + prognoza);
         const plan = R2(planValue);
-        if (poza) { sPlan.p += plan; sReal.p += real; } else { sPlan.b += plan; sReal.b += real; }
+        const faktura = R2(offerPriceOf(l));
+        if (poza) { sPlan.p += plan; sReal.p += real; sFakt.p += faktura; } else { sPlan.b += plan; sReal.b += real; sFakt.b += faktura; }
         sZakupy += poniesione; sPrognoza += prognoza;
 
         const nr = ws.rowCount + 1;
@@ -201,6 +212,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
             plan: planUnit != null ? { formula: `${L('ilosc')}${nr}*${L('cena')}${nr}`, result: plan } : 0,
             real: pod ? { formula: `SUM(${L('real')}${od}:${L('real')}${doW})`, result: real } : 0,
             delta: { formula: `${L('real')}${nr}-${L('plan')}${nr}`, result: R2(real - plan) },
+            faktura,
             komentarz: komentarzPozycji,
         });
         pozycja.font = { bold: true };
@@ -266,7 +278,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
     const ostatni = ws.rowCount;
     ws.addRow({});
     const zakresK = (k) => `${L(k)}$2:${L(k)}$${ostatni}`;
-    const suma = (etykieta, zrodlo, wPlan, wReal) => {
+    const suma = (etykieta, zrodlo, wPlan, wReal, wFakt) => {
         const war = `${zakresK('rodzaj')},"Pozycja"${zrodlo ? `,${zakresK('zrodlo')},"${zrodlo}"` : ''}`;
         const n = ws.rowCount + 1;
         const row = ws.addRow({
@@ -274,13 +286,14 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
             plan: { formula: `SUMIFS(${zakresK('plan')},${war})`, result: R2(wPlan) },
             real: { formula: `SUMIFS(${zakresK('real')},${war})`, result: R2(wReal) },
             delta: { formula: `${L('real')}${n}-${L('plan')}${n}`, result: R2(wReal - wPlan) },
+            faktura: { formula: `SUMIFS(${zakresK('faktura')},${war})`, result: R2(wFakt) },
         });
         row.font = { bold: true };
         return row;
     };
-    suma('Razem pozycje z baseline', 'baseline', sPlan.b, sReal.b);
-    suma('Razem pozycje poza baseline', 'poza baseline', sPlan.p, sReal.p);
-    const razem = suma('Razem', null, sPlan.b + sPlan.p, sReal.b + sReal.p);
+    suma('Razem pozycje z baseline', 'baseline', sPlan.b, sReal.b, sFakt.b);
+    suma('Razem pozycje poza baseline', 'poza baseline', sPlan.p, sReal.p, sFakt.p);
+    const razem = suma('Razem', null, sPlan.b + sPlan.p, sReal.b + sReal.p, sFakt.b + sFakt.p);
     razem.getCell('nazwa').border = { top: { style: 'thin' } };
     if (zPrognoza) {
         for (const [etykieta, rodzaj, wynik] of [['w tym poniesione (zakupy)', 'Zakup', sZakupy], ['w tym prognoza', 'Prognoza', sPrognoza]]) {
@@ -292,7 +305,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
         }
     }
 
-    ['cena', 'plan', 'real', 'delta'].forEach(k => { ws.getColumn(k).numFmt = excelMoneyFmt(); });
+    ['cena', 'plan', 'real', 'delta', 'faktura'].forEach(k => { ws.getColumn(k).numFmt = excelMoneyFmt(); });
     ws.getColumn('data').numFmt = 'yyyy-mm-dd';
     ws.getColumn('komentarz').alignment = { wrapText: true, vertical: 'top' };
     ws.getColumn('nazwa').alignment = { wrapText: true, vertical: 'top' };
