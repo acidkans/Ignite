@@ -29,7 +29,17 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    const plik = [orderName || 'zamowienie', zakres].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, '_');
+    // Nazwa pliku krótka: zamówienie + najwyżej 30 znaków gałęzi zoomu (pełne nazwy gałęzi bywają
+    // zdaniami, a Chrome przycina długą nazwę do limitu ścieżki Windows i gubi przyrostek).
+    const skroc = (t, max) => {
+        const s = String(t || '').replace(/…/g, '').trim();
+        if (s.length <= max) return s;
+        const cut = s.slice(0, max);
+        const sp = cut.lastIndexOf(' ');
+        return (sp > max * 0.5 ? cut.slice(0, sp) : cut).replace(/[\s,;:.-]+$/, '');
+    };
+    const plik = [skroc(orderName || 'zamowienie', 40), skroc(zakres, 30)].filter(Boolean).join('_')
+        .replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ');
     a.download = `${plik}_zakupy.xlsx`;
     a.click();
     URL.revokeObjectURL(a.href);
