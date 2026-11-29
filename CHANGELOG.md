@@ -1,3 +1,15 @@
+## 2026-11-29 — feat(realizacja): eksport pozycji WBS - arkusz Podsumowanie z galeziami glownymi, plan vs realizacja na dzien i kolumna roznicy (formuly SUMIFS z arkusza wyniku) (v2026.11.29.1616)
+
+### architektura / API
+- `ui-funkcja` `wypelnijPodsumowanie()` — pierwszy arkusz eksportu „Podsumowanie”: wiersz = gałąź główna (pierwsza pod zoomem), Pozycje / Plan / Realizacja na dzień DD.MM / Różnica (realizacja − plan); liczby to `COUNTIFS`/`SUMIFS` po wierszach „Pozycja” arkusza „Wynik na dzień DD.MM” (gałąź = ścieżka albo ścieżka + „ › *”), na dole „Razem”
+- `ui-funkcja` `glownaOf()` w `RealizacjaPanel` — przekazuje do eksportu gałąź główną pozycji; pozycje leżące wprost w zoomie mają własny wiersz
+
+### słownik
+- dodano `eksport-pozycji-podsumowanie`, `realizacja-eksport-glowna-galaz`
+
+### wytyczne
+- `ui-funkcja` `eksportPozycjiXlsx` — pusta ścieżka gałęzi zapisywana jako pusta komórka (`null`, nie `""`): kryterium `"="` w SUMIFS Podsumowania łapie tylko komórki puste; nazwy gałęzi w kryteriach mają zdjęte znaczenie `* ? ~` (prefiks `~`)
+
 ## 2026-11-29 — feat(realizacja): Macierz z filtrem tabeli po dowolnym fragmencie tekstu (bez wielkosci liter i polskich znakow) i po statusie zakupu / robot, bez kolumn Terminy i Sygnaly (v2026.11.29.1527)
 
 ### słownik
