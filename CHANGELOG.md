@@ -1,3 +1,15 @@
+## 2026-11-29 — feat(realizacja): eksport Excel pozycji WBS z zakupami w naglowku Realizacji - pozycja z baseline lub spoza z kwota planowana, kwota realizacji = formula SUM jej zakupow, pod nia zakupy z kwotami i komentarzami (v2026.11.29.1428)
+
+### architektura / API
+- `ui-przycisk` „Excel” w nagłówku Realizacji (role z dostępem do kwot) — eksportuje pozycje w zoomie (po wyszukiwarce) w kolejności drzewa WBS
+- `ui-funkcja` `eksportPozycjiXlsx()` — arkusz „Pozycje WBS”: wiersz „Pozycja” (źródło baseline / poza baseline, ilość × koszt jedn. planu = kwota planowana, kwota realizacji = `SUM` wierszy jej zakupów, Δ), pod nim wiersze „Zakup” (`LeafActual`: data, dostawca, dokument, produkt/zakres, ilość × koszt jedn., `comment`), na dole `SUMIFS` z podziałem baseline / poza baseline
+
+### słownik
+- dodano `realizacja-eksport-pozycji`, `realizacja-eksport-przycisk`, `eksport-pozycji-xlsx`
+
+### wytyczne
+- `ui-funkcja` `eksportPozycjiXlsx` — wpisy prognozowane (`LeafActual.status = FORECAST`) pomijane, bo niosą tylko termin dostawy; kwota realizacji pozycji = suma zakupów planowych i pozaplanowych (= „Poniesione” w Kokpicie)
+
 ## 2026-11-29 — feat(dostawcy): nazwa spoza listy w wyborze dostawcy dopisywana automatycznie jako dostawca bez NIP (Enter / Tab / klik obok), Esc porzuca, klik poza lista ja zamyka (v2026.11.29.1018)
 
 ### słownik

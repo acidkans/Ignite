@@ -607,6 +607,47 @@ export default function RealizacjaPanel({
         return out.filter(Boolean);
     }, [idx, focusId]);
 
+    // @anchor realizacja-eksport-pozycji — Excel „pozycje WBS z zakupami” dla pozycji w zoomie (po wyszukiwarce):
+    // pozycja z baseline albo spoza, kwota planowana i suma jej zakupów (formuła), pod nią zakupy z komentarzami.
+    const [eksportuje, setEksportuje] = useState(false);
+    const eksportujPozycje = useCallback(async () => {
+        setEksportuje(true);
+        try {
+            const { eksportPozycjiXlsx } = await import('./eksportPozycjiXlsx');
+            const galazOf = (l) => {
+                const out = [];
+                const seen = new Set();
+                let id = l.branchId;
+                while (id && id !== SYNTHETIC_ROOT && idx.nodeById[id] && !seen.has(id)) {
+                    seen.add(id);
+                    out.unshift(nazwaWyswietlana(idx.nodeById[id], true));
+                    id = idx.nodeById[id].parentId;
+                }
+                return out.join(' › ');
+            };
+            // Kolejność drzewa WBS: pozycje leżące wprost w gałęzi, potem jej podgałęzie (lista z API
+            // jest płaska i przeplata gałęzie, rodzeństwo ma za to właściwą kolejność).
+            const wgDrzewa = [];
+            const seen = new Set();
+            const odwiedz = (id) => {
+                if (seen.has(id)) return;
+                seen.add(id);
+                wgDrzewa.push(...liscie.filter(l => l.branchId === id));
+                for (const d of idx.childrenOf[id] || []) odwiedz(d.id);
+            };
+            odwiedz(SYNTHETIC_ROOT);
+            const wTabeli = new Set(wgDrzewa);
+            const pozycje = [...wgDrzewa, ...liscie.filter(l => !wTabeli.has(l))];
+            const zoom = zakresId !== SYNTHETIC_ROOT && idx.nodeById[zakresId] ? nazwaWyswietlana(idx.nodeById[zakresId], true) : '';
+            await eksportPozycjiXlsx({ liscie: pozycje, rowOf, actualsOf, galazOf, orderName, zakres: zoom });
+        } catch (e) {
+            console.error('[RealizacjaPanel] eksport pozycji:', e);
+            alert('Nie udało się wygenerować pliku Excel');
+        } finally {
+            setEksportuje(false);
+        }
+    }, [idx, liscie, rowOf, actualsOf, orderName, zakresId]);
+
     if (loading) {
         return (
             <div className="rz">
@@ -665,6 +706,13 @@ export default function RealizacjaPanel({
                     {trafione && <span className="pill p-warn" title="Wyszukiwarka w nagłówku szuka w całym zamówieniu, nie tylko w zaznaczonej gałęzi">szukasz „{searchQuery.trim()}” w całym zamówieniu · {trafionychPozycji} poz.</span>}
                     <div className="mtools">
                         <label><input type="checkbox" checked={pelne} onChange={e => setPelne(e.target.checked)} /> pełne nazwy</label>
+                        {/* @anchor realizacja-eksport-przycisk */}
+                        {canSeeMoney && (
+                            <button className="btn" onClick={eksportujPozycje} disabled={eksportuje || !liscie.length}
+                                title="Excel: pozycje WBS (z baseline i spoza) z kwotą planowaną, pod każdą jej zakupy z kwotami i komentarzami; kwota realizacji pozycji = suma jej zakupów (formuła)">
+                                {eksportuje ? 'eksportuję…' : 'Excel'}
+                            </button>
+                        )}
                         <span className="seg">
                             {/* @anchor realizacja-segment-pozycja — gdy otwarte są szczegóły pozycji, przełącznik pokazuje
                                 aktywny segment „Pozycja”; klik w widok (np. Harmonogram) wraca do niego. */}

@@ -290,6 +290,9 @@ Plan: `docs/REALIZACJA-MVP-PLAN.md`. Kokpit + Macierz w zakładce „Realizacja�
 | ui-sekcja | DwieKolumny | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-dwie-kolumny |
 | ui-stala | style Q&A w wątku: naprzemienne akapity P/O | apps/frontend/src/components/shared/realizacja/realizacja.css | @anchor realizacja-qa-akapity |
 | ui-funkcja | Kokpit — przychód i zysk | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-kokpit-wynik |
+| ui-funkcja | eksportujPozycje | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-eksport-pozycji |
+| ui-przycisk | Excel (nagłówek Realizacji) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-eksport-przycisk |
+| ui-funkcja | eksportPozycjiXlsx | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-xlsx |
 | ui-input | PoleCzatu | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-pole-czatu |
 | ui-sekcja | DrogaPasek | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-droga-pasek |
 | ui-sekcja | SygnalyCell | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-sygnaly-cell |
