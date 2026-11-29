@@ -800,7 +800,7 @@ export default function RealizacjaPanel({
                 )}
                 {!wPodgladzie && widok === 'macierz' && (
                     <Macierz
-                        grupy={grupy} rowOf={rowOf} actualsOf={actualsOf} sygnaly={sygnaly}
+                        grupy={grupy} rowOf={rowOf}
                         pelne={pelne} canSeeMoney={canSeeMoney}
                         onOtworz={otworzPozycje} onZoom={setFocus}
                     />
@@ -1583,10 +1583,82 @@ function SzczegolyMilestone({ node, canEdit, wpisy, akcje, edycja, filtrStart = 
 
 // @anchor realizacja-macierz — wiersz = pozycja; klik rozwija wątek, osie i powiązania.
 // Gałąź = tylko dane sumaryczne; klik w wiersz otwiera szczegóły pozycji w środku (`realizacja-podglad`).
-function Macierz({ grupy, rowOf, actualsOf, sygnaly, pelne, canSeeMoney, onOtworz, onZoom }) {
-    const kolumn = canSeeMoney ? 8 : 5;
+// @anchor realizacja-macierz-filtr — fraza filtra tabeli: pozycja zostaje, gdy fraza siedzi w dowolnym tekście
+// jej wiersza (nazwa, krótka nazwa, typ, właściciel, etapy drogi, kwoty) albo w nazwie jej gałęzi;
+// bez wielkości liter i polskich znaków.
+const bezOgonkow = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l');
+// @anchor realizacja-macierz-filtr-statusu — filtr po statusie zakupu i statusie robót: porównuje etykietę
+// widoczną w pozycji (`osEtykieta` — status, montażowa nazwa albo bramka „Czeka na akceptację”); lista opcji
+// = statusy obecne w zoomie z liczbą pozycji, w kolejności osi. Pozycja bez danej osi odpada, gdy jej filtr jest ustawiony.
+const KOLEJNOSC_STATUSOW = {
+    purchase: Object.values(PURCHASE_STATUS_META).map(m => m.label),
+    exec: Object.values(EXEC_STATUS_META).flatMap(m => [m.label, m.montaz]),
+};
+function Macierz({ grupy, rowOf, pelne, canSeeMoney, onOtworz, onZoom }) {
+    const [filtrTekst, setFiltrTekst] = useState('');
+    const [statusZakupu, setStatusZakupu] = useState('');
+    const [statusRobot, setStatusRobot] = useState('');
+    const fraza = bezOgonkow(filtrTekst.trim());
+    const filtrAktywny = !!(fraza || statusZakupu || statusRobot);
+    const opcjeStatusow = useMemo(() => {
+        const zbierz = (axis) => {
+            const ile = new Map();
+            for (const g of grupy) for (const l of g.liscie) {
+                const e = osEtykieta(l, axis);
+                if (e) ile.set(e, (ile.get(e) || 0) + 1);
+            }
+            const poz = (e) => { const i = KOLEJNOSC_STATUSOW[axis].indexOf(e); return i < 0 ? 999 : i; };
+            return [...ile].sort((a, b) => poz(a[0]) - poz(b[0]) || a[0].localeCompare(b[0], 'pl'));
+        };
+        return { purchase: zbierz('purchase'), exec: zbierz('exec') };
+    }, [grupy]);
+    const widoczne = useMemo(() => {
+        if (!filtrAktywny) return grupy;
+        const tekstGalezi = (g) => bezOgonkow([g?.name, g?.shortName].join(' '));
+        const tekstPozycji = (l) => {
+            const { r } = rowOf(l);
+            return bezOgonkow([
+                l.name, l.shortName, TYPE_META[l.type]?.label || l.type, l.owner,
+                ...drogaPozycji(l).etapy, osEtykieta(l, 'purchase'), osEtykieta(l, 'exec'),
+                canSeeMoney ? fmtZl(r.planWydatkow) : '', canSeeMoney && r.value ? fmtZl(r.value) : '',
+            ].join(' '));
+        };
+        const pasujeStatus = (l) => (!statusZakupu || osEtykieta(l, 'purchase') === statusZakupu)
+            && (!statusRobot || osEtykieta(l, 'exec') === statusRobot);
+        return grupy.map(g => {
+            const galazPasuje = !!fraza && !!g.galaz && tekstGalezi(g.galaz).includes(fraza);
+            if (galazPasuje && !statusZakupu && !statusRobot) return g;
+            const liscie = g.liscie.filter(l => pasujeStatus(l) && (!fraza || galazPasuje || tekstPozycji(l).includes(fraza)));
+            return liscie.length ? { ...g, liscie, milestony: [] } : null;
+        }).filter(Boolean);
+    }, [grupy, fraza, statusZakupu, statusRobot, filtrAktywny, rowOf, canSeeMoney]);
+    // Wybrany status znikł z zoomu (inna gałąź) — filtr wraca do „wszystkie”, żeby tabela nie była pusta bez powodu.
+    useEffect(() => {
+        if (statusZakupu && !opcjeStatusow.purchase.some(([e]) => e === statusZakupu)) setStatusZakupu('');
+        if (statusRobot && !opcjeStatusow.exec.some(([e]) => e === statusRobot)) setStatusRobot('');
+    }, [opcjeStatusow, statusZakupu, statusRobot]);
+    const wyczysc = () => { setFiltrTekst(''); setStatusZakupu(''); setStatusRobot(''); };
+    const kolumn = canSeeMoney ? 6 : 3;
     if (!grupy.length) return <div className="empty">Brak pozycji w tej gałęzi.</div>;
+    const trafien = widoczne.reduce((s, g) => s + g.liscie.length, 0);
+    const SelectStatusu = ({ axis, value, onChange, etykieta }) => (opcjeStatusow[axis].length > 0 && (
+        <select className="in" style={{ flex: '0 0 auto', width: 'auto' }} value={value} onChange={e => onChange(e.target.value)} aria-label={`Filtruj po statusie: ${etykieta}`}>
+            <option value="">{etykieta}: wszystkie</option>
+            {opcjeStatusow[axis].map(([e, n]) => <option key={e} value={e}>{e} ({n})</option>)}
+        </select>
+    ));
     return (
+        <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+            <input className="in" style={{ maxWidth: 360 }} value={filtrTekst} onChange={e => setFiltrTekst(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Escape') setFiltrTekst(''); }}
+                placeholder="Filtruj tabelę — dowolny fragment tekstu…" aria-label="Filtruj tabelę macierzy" />
+            {SelectStatusu({ axis: 'purchase', value: statusZakupu, onChange: setStatusZakupu, etykieta: 'Zakup' })}
+            {SelectStatusu({ axis: 'exec', value: statusRobot, onChange: setStatusRobot, etykieta: 'Roboty' })}
+            {filtrAktywny && <span className="muted" style={{ fontSize: 12 }}>{trafien} poz.</span>}
+            {filtrAktywny && <button className="btn" onClick={wyczysc}>Wyczyść</button>}
+        </div>
+        {!widoczne.length ? <div className="empty">Żadna pozycja nie pasuje do filtrów.</div> : (
         <table>
             <thead>
                 <tr>
@@ -1595,13 +1667,11 @@ function Macierz({ grupy, rowOf, actualsOf, sygnaly, pelne, canSeeMoney, onOtwor
                     {canSeeMoney && <th className="num">Plan</th>}
                     {canSeeMoney && <th className="num">Real.</th>}
                     {canSeeMoney && <th className="num">Różn.</th>}
-                    <th>Terminy</th>
-                    <th>Sygnały</th>
                     <th />
                 </tr>
             </thead>
             <tbody>
-                {grupy.map(({ galaz, liscie, milestony = [] }) => (
+                {widoczne.map(({ galaz, liscie, milestony = [] }) => (
                     <React.Fragment key={galaz?.id || '_wprost'}>
                         {!galaz && milestony.length > 0 && (
                             <tr className="grp">
@@ -1623,7 +1693,6 @@ function Macierz({ grupy, rowOf, actualsOf, sygnaly, pelne, canSeeMoney, onOtwor
                         {liscie.map(l => {
                             const { r, planValue } = rowOf(l);
                             const roznica = r.value ? r.koszt - planValue : 0;
-                            const prognozy = actualsOf(l).filter(e => entryStatusOf(e) === 'FORECAST' && e.entryDate).map(e => new Date(e.entryDate)).sort((a, b) => a - b);
                             return (
                                 <React.Fragment key={l.id}>
                                     <tr onClick={() => onOtworz(l.id)} className="row" title="Pokaż szczegóły pozycji">
@@ -1637,13 +1706,6 @@ function Macierz({ grupy, rowOf, actualsOf, sygnaly, pelne, canSeeMoney, onOtwor
                                         {canSeeMoney && <td className="num" style={{ fontSize: 12 }}>
                                             {r.value ? <span className={roznica > 0.005 ? 'dpos' : roznica < -0.005 ? 'dneg' : 'muted'}>{roznica > 0 ? '+' : ''}{fmtZl(roznica)}</span> : <span className="muted">—</span>}
                                         </td>}
-                                        <td className="mono" style={{ fontSize: 12 }}>
-                                            {prognozy[0] && (hasPurchaseAxis(l.type)
-                                                ? <div title="Przewidywana dostawa — data z wpisu prognozowanego (FORECAST)">dost. {dzienMies(prognozy[0])}</div>
-                                                : <div title="Data kosztu prognozowanego (FORECAST) — to nie dostawa materiału">progn. {dzienMies(prognozy[0])}</div>)}
-                                            {l.planOd && <div title="Start z harmonogramu (Gantt)">rob. {dzienMies(l.planOd)}</div>}
-                                        </td>
-                                        <td><SygnalyCell s={sygnaly[l.id]} /></td>
                                         <td className="muted" style={{ fontSize: 12 }}>›</td>
                                     </tr>
                                 </React.Fragment>
@@ -1653,6 +1715,8 @@ function Macierz({ grupy, rowOf, actualsOf, sygnaly, pelne, canSeeMoney, onOtwor
                 ))}
             </tbody>
         </table>
+        )}
+        </>
     );
 }
 

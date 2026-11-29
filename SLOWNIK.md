@@ -300,6 +300,8 @@ Plan: `docs/REALIZACJA-MVP-PLAN.md`. Kokpit + Macierz w zakładce „Realizacja�
 | ui-sekcja | Wpis | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-wpis |
 | ui-sekcja | FiltryWatku | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-filtry-watku |
 | ui-tabela | Macierz | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz |
+| ui-input | filtr tekstowy Macierzy (bezOgonkow) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz-filtr |
+| ui-dropdown | filtr statusu Macierzy (Zakup / Roboty) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz-filtr-statusu |
 | ui-sekcja | RozwinietaPozycja | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-rozwinieta-pozycja |
 | ui-dropdown | OsWybor | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-os-wybor |
 | ui-sekcja | Kokpit | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-kokpit |
