@@ -1,3 +1,9 @@
+## 2026-11-29 — feat(realizacja): nowy zakup / wykonanie w szufladzie Zrealizowane zakupy dodawany przez modal z etykietami pol zamiast pustego wiersza tabeli (v2026.11.29.1002)
+
+### słownik
+- zmieniono `realization-new-entry-form` — `EntryForm` to teraz modal (`ui-modal`), nie ostatni wiersz szuflady
+- zmieniono `realization-new-entry-form-unsaved` — pytanie o zapis przy Esc lub kliku w tło modala
+
 ## 2026-11-13 — feat(powiadomienia): klik w powiadomienie z czatu / maila gałęzi otwiera Realizację → Kokpit na tej pozycji, wątek od razu na filtrze Czat / Q&A / Maile, stare powiadomienia uzupełnione migracją (v2026.11.13.0113)
 
 ### schema.prisma

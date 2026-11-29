@@ -1,2 +1,2 @@
 // @anchor app-version
-export const APP_VERSION = 'v2026.11.29.0919';
+export const APP_VERSION = 'v2026.11.29.1002';

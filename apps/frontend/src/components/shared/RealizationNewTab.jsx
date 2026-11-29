@@ -17,7 +17,7 @@
 // filtry, sortowanie, eksport Excel i protokół odbioru.
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Loader2, Plus, Trash2, FileSpreadsheet, FileText, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { ChevronRight, Loader2, Plus, Trash2, FileSpreadsheet, FileText, ExternalLink, CheckCircle2, X } from 'lucide-react';
 import { useDevice } from '../../hooks/useDevice';
 import SupplierPicker from './SupplierPicker';
 import AutoResizeTextarea from './wbs/AutoResizeTextarea';
@@ -1351,9 +1351,9 @@ function CommentCell({ node, readOnly, onSave }) {
 // (propozycja `isPurchase`), a fakt i uzgodnienie czytają się jak sprzeczność, gdy pozycja
 // ma cenę, ale nie ma dostaw.
 // Wpisy są tu EDYTOWALNE w miejscu, a nowy dodaje się przyciskiem w nagłówku szuflady —
-// dopisywanie jest świadomą czynnością, więc formularz otwiera się na żądanie, a nie stoi
-// pustym wierszem pod każdą pozycją.
-// `addSignal` — licznik z zewnątrz (filtr „Zakupy” w wątku pozycji): każda zmiana otwiera formularz nowego wpisu.
+// dopisywanie jest świadomą czynnością, więc formularz otwiera się na żądanie w modalu
+// (`EntryForm`), a nie stoi pustym wierszem pod każdą pozycją.
+// `addSignal` — licznik z zewnątrz (filtr „Zakupy” w wątku pozycji): każda zmiana otwiera modal nowego wpisu.
 export function PurchaseDrawer({ node, card, r, planValue, readOnly, searchTerms = [], onAdd, onUpdate, onDelete, addSignal = 0 }) {
     const withCard = TYPE_META[node.type]?.hasCard;
     const [adding, setAdding] = useState(false);
@@ -1392,8 +1392,8 @@ export function PurchaseDrawer({ node, card, r, planValue, readOnly, searchTerms
         : [['entryDate', 'Data', 10.5], ['docNumber', 'Dokument', 8], ['supplier', 'Oferent', 12.5],
            ['scope', 'Zakres', 0],
            ['qty', 'Ilość', 6, 1], ['unitCost', 'Koszt jedn.', 10, 1], ['wartosc', 'Wartość', 7.5, 1], ['surplus', 'Status', 12.5], ['comment', 'Komentarz', 0]];
-    // Kolumna akcji: sam kosz w zapisanych wpisach, szerzej tylko przy „Zapisz" nowego wpisu.
-    const COLS = readOnly ? BASE : [...BASE, ['akcje', '', adding ? 6 : 2.5, 1]];
+    // Kolumna akcji: sam kosz w zapisanych wpisach (nowy wpis dodaje się w modalu `EntryForm`).
+    const COLS = readOnly ? BASE : [...BASE, ['akcje', '', 2.5, 1]];
     // Elastyczne kolumny nie schodzą poniżej 9em — przy dużym powiększeniu tabela woli się
     // przewinąć (`purchase-drawer-przewin`) niż wcisnąć pole tekstowe pod sąsiednie.
     const MIN_FLEX_EM = 9;
@@ -1408,7 +1408,7 @@ export function PurchaseDrawer({ node, card, r, planValue, readOnly, searchTerms
     const tabelaWrap = useRef(null);
     const [minPx, setMinPx] = useState(null);
     const [przewin, setPrzewin] = useState(false);
-    const maTabele = r.entries.length > 0 || adding;
+    const maTabele = r.entries.length > 0;
     const szerokosciKey = COLS.map(c => c[2]).join();
     useLayoutEffect(() => {
         const el = tabelaWrap.current;
@@ -1443,13 +1443,11 @@ export function PurchaseDrawer({ node, card, r, planValue, readOnly, searchTerms
                 </span>
             )}
             {!readOnly && (
-                <button data-entry-cancel={adding || undefined}
-                    onClick={(e) => { e.stopPropagation(); setCenaZPrognozy(null); setAdding(v => !v); }}
-                    className={`flex shrink-0 items-center gap-1.5 rounded border px-3 py-1 text-[length:var(--rn-xl)] transition-colors ${
-                        adding ? 'border-white/[.14] text-gray-400 hover:text-gray-200'
-                               : 'border-teal-500/30 text-teal-300 hover:bg-teal-500/10'}`}>
-                    <Plus size={22} className={adding ? 'rotate-45 transition-transform' : 'transition-transform'} />
-                    {adding ? 'Anuluj' : addEntryLabel(node.type)}
+                <button
+                    onClick={(e) => { e.stopPropagation(); setCenaZPrognozy(null); setAdding(true); }}
+                    className="flex shrink-0 items-center gap-1.5 rounded border border-teal-500/30 px-3 py-1 text-[length:var(--rn-xl)] text-teal-300 transition-colors hover:bg-teal-500/10">
+                    <Plus size={22} />
+                    {addEntryLabel(node.type)}
                 </button>
             )}
             {(ukryte > 0 || wszystkie) && (
@@ -1524,11 +1522,6 @@ export function PurchaseDrawer({ node, card, r, planValue, readOnly, searchTerms
                             <EntryRow key={a.id} entry={a} cols={COLS} podzial={r.podzial?.get(a.id)}
                                 readOnly={readOnly} onSave={onUpdate} onDelete={onDelete} />
                         ))}
-                        {adding && (
-                            <EntryForm key={cenaZPrognozy ?? 'nowy'} node={node} cols={COLS} withCard={withCard} defaultQty={brakujaco || 1}
-                                defaultUnitCost={cenaZPrognozy}
-                                onAdd={onAdd} onClose={() => { setAdding(false); setCenaZPrognozy(null); }} />
-                        )}
                     </tbody>
                     {r.entries.length > 0 && (
                         <tfoot className="bg-teal-500/[.07]">
@@ -1547,6 +1540,11 @@ export function PurchaseDrawer({ node, card, r, planValue, readOnly, searchTerms
                     )}
                 </table>
                 </div>
+            )}
+            {adding && (
+                <EntryForm key={cenaZPrognozy ?? 'nowy'} node={node} withCard={withCard} defaultQty={brakujaco || 1}
+                    defaultUnitCost={cenaZPrognozy}
+                    onAdd={onAdd} onClose={() => { setAdding(false); setCenaZPrognozy(null); }} />
             )}
         </div>
     );
@@ -1745,16 +1743,18 @@ function CurrencyNoteRow({ cols, className = '', children }) {
     );
 }
 
-// @anchor realization-new-entry-form — formularz nowego wpisu jako ostatni wiersz szuflady.
-// Wymagane pola są te same co w zakładce „Realizacja": ilość, koszt jedn. oraz producent
-// i model (materiał, sprzęt) albo zakres (praca, usługa, nocleg, paliwo) — inaczej jedna
-// tabela wpuszczałaby dane, których druga by nie przyjęła.
+// @anchor realization-new-entry-form — formularz nowego wpisu w MODALU, nie wiersz szuflady.
+// Wiersz w kolumnach tabeli był za ciasny na nowy zakup (pola bez etykiet, ucięte nazwy),
+// więc pola stoją tu z etykietami, dwie kolumny. Wymagane pola są te same co w zakładce
+// „Realizacja": ilość, koszt jedn. oraz producent i model (materiał, sprzęt) albo zakres
+// (praca, usługa, nocleg, paliwo) — inaczej jedna tabela wpuszczałaby dane, których druga
+// by nie przyjęła.
 // @anchor realization-new-missing-labels — nazwy brakujących pól w komunikacie pod formularzem.
 const BRAK_ETYKIETY_NEW = {
     qty: 'ilość', unitCost: 'koszt jedn.', manufacturer: 'producent', model: 'model', scope: 'zakres',
 };
 
-function EntryForm({ node, cols, withCard, defaultQty, defaultUnitCost = null, onAdd, onClose }) {
+function EntryForm({ node, withCard, defaultQty, defaultUnitCost = null, onAdd, onClose }) {
     const dzis = new Date().toISOString().slice(0, 10);
     const [start] = useState(() => ({
         entryDate: dzis,
@@ -1780,39 +1780,29 @@ function EntryForm({ node, cols, withCard, defaultQty, defaultUnitCost = null, o
         setDraft(d => ({ ...d, [k]: v }));
         setBrak(b => (b.includes(k) ? b.filter(x => x !== k) : b));
     };
-    const rowRef = useRef(null);
-    const errRef = useRef(null);
+    const boxRef = useRef(null);
     const modalRef = useRef(null);
+    const pierwszePole = () => boxRef.current?.querySelector('[data-entry-field]')?.focus();
+    useEffect(() => { pierwszePole(); }, []);
 
-    // @anchor realization-new-entry-form-unsaved — kliknięcie POZA formularzem przy wpisanych
-    // danych nie przechodzi dalej, tylko pyta o zapis. Bez tego zwinięcie szuflady albo klik
-    // w inną pozycję po cichu gubił wpis, który wyglądał jak dodany. Przycisk „Anuluj" w
-    // nagłówku szuflady (`data-entry-cancel`) to świadoma rezygnacja — tam nie pytamy.
-    // Klik w obrębie WŁASNEJ szuflady (`data-entry-drawer`) przechodzi swobodnie: formularz
-    // nie znika, a stąd kopiuje się opis z zakupu powyżej.
+    // @anchor realization-new-entry-form-unsaved — Esc albo klik w tło przy wpisanych danych
+    // nie zamyka modala, tylko pyta o zapis: wpis wyglądał na dodany, a po cichu znikał.
+    // „Anuluj" i krzyżyk to świadoma rezygnacja — tam nie pytamy.
     const zmieniony = Object.keys(start).some(k => String(draft[k] ?? '') !== String(start[k] ?? ''));
+    const sprobujZamknac = () => {
+        if (zapisuje) return;
+        if (zmieniony) setOstrzezenie(true);
+        else onClose();
+    };
     useEffect(() => {
-        if (!zmieniony || zapisuje || ostrzezenie) return;
-        const wSrodku = (t) => [rowRef, errRef, modalRef].some(r => r.current?.contains(t))
-            || t.closest?.('[data-entry-cancel]')
-            || rowRef.current?.closest('[data-entry-drawer]')?.contains(t);
-        const onDown = (e) => {
-            if (wSrodku(e.target)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            // Klik, który wywołał ostrzeżenie, nie może dojść do celu (np. chevronu zwijającego).
-            const polknij = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
-            window.addEventListener('click', polknij, { capture: true, once: true });
-            setTimeout(() => window.removeEventListener('click', polknij, { capture: true }), 400);
-            setOstrzezenie(true);
-        };
-        window.addEventListener('mousedown', onDown, true);
-        return () => window.removeEventListener('mousedown', onDown, true);
-    }, [zmieniony, zapisuje, ostrzezenie]);
+        if (ostrzezenie) return undefined;
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); sprobujZamknac(); } };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    });
 
     // Klucze pól (nie etykiety) — te same co w `realization-entry-form-validate`, żeby dało się
-    // podświetlić konkretne okno. Sam napis pod wierszem był za mały: formularz zostawał
-    // otwarty z wpisanymi wartościami i wyglądał jak dodany wpis, którego po odświeżeniu nie było.
+    // podświetlić konkretne okno.
     const czegoBrak = () => {
         const b = [];
         const qty = parsePriceInput(draft.qty);
@@ -1830,7 +1820,7 @@ function EntryForm({ node, cols, withCard, defaultQty, defaultUnitCost = null, o
         const b = czegoBrak();
         setBrak(b);
         if (b.length) {
-            rowRef.current?.querySelector(`[data-entry-key="${b[0]}"]`)?.focus();
+            boxRef.current?.querySelector(`[data-entry-key="${b[0]}"]`)?.focus();
             return;
         }
         setZapisuje(true);
@@ -1844,13 +1834,17 @@ function EntryForm({ node, cols, withCard, defaultQty, defaultUnitCost = null, o
         if (ok) onClose();
     };
 
+    // Enter przechodzi do następnego pola modala, na ostatnim zapisuje — jak dotąd w wierszu.
     const onKey = (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); focusNextInRow(e, submit); }
-        if (e.key === 'Escape') onClose();
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const pola = [...(boxRef.current?.querySelectorAll('[data-entry-field]:not([disabled])') || [])];
+        const i = pola.indexOf(e.currentTarget);
+        if (i >= 0 && i < pola.length - 1) { pola[i + 1].focus(); pola[i + 1].select?.(); return; }
+        submit();
     };
     // Działanie rozwija się przy WYJŚCIU z pola, nie dopiero przy zapisie: „=3990/3" ma pokazać
-    // 1330 od razu, tak samo jak w wierszu zapisanego wpisu. Niedokończone („=3990/") zostaje
-    // w polu bez zmian i czeka na dokończenie.
+    // 1330 od razu. Niedokończone („=3990/") zostaje w polu bez zmian i czeka na dokończenie.
     const pole = (k, extra = '', props = {}) => entryField({
         k, extra, value: draft[k], disabled: zapisuje, invalid: brak.includes(k),
         placeholder: props.placeholder, label: props.label,
@@ -1865,72 +1859,98 @@ function EntryForm({ node, cols, withCard, defaultQty, defaultUnitCost = null, o
 
     const wartosc = (parsePriceInput(draft.qty) || 0) * (parsePriceInput(draft.unitCost) || 0) * (obca ? (kurs?.rate || 0) : 1);
 
-    const cellOf = (key) => {
-        switch (key) {
-            case 'entryDate':    return pole('entryDate', 'font-mono text-teal-300', { label: 'Data zdarzenia' });
-            case 'docNumber':    return pole('docNumber', 'font-mono', { placeholder: 'FV / PZ', label: 'Numer dokumentu' });
-            case 'supplier':     return <div className={PICKER_BOX}>
-                    <SupplierPicker dark size="sm" shortNames textClass={FIELD_FONT} value={draft.supplierId} onChange={sup => set('supplierId', sup?.id ?? null)} />
-                </div>;
-            case 'manufacturer': return pole('manufacturer', '', { placeholder: 'producent', label: 'Producent' });
-            case 'model':        return pole('model', '', { placeholder: 'model', label: 'Model' });
-            case 'ean':          return pole('ean', 'font-mono', { placeholder: 'EAN', label: 'Kod EAN' });
-            case 'scope':        return pole('scope', '', { placeholder: 'zakres — co obejmuje', label: 'Zakres' });
-            case 'qty':          return pole('qty', 'text-right font-mono', { label: 'Ilość wpisu', sanitize: true });
-            case 'unitCost':     return (
-                <>
-                    <div className="flex items-center gap-1">
-                        {pole('unitCost', 'text-right font-mono', { label: obca ? `Koszt jednostkowy w ${draft.currency}` : 'Koszt jednostkowy', sanitize: true })}
-                        <CurrencyPill value={draft.currency} disabled={zapisuje} onChange={v => set('currency', v)} />
-                    </div>
-                </>
-            );
-            case 'wartosc':      return <span className="text-red-400">{fmtZl(wartosc)}</span>;
-            case 'surplus':      return <StatusPicker value={draft.status} alwaysOpen onChange={v => set('status', v)} />;
-            case 'comment':      return pole('comment', '', { placeholder: 'komentarz — co zrobione', label: 'Komentarz wpisu' });
-            case 'akcje':        return (
-                <button onClick={submit} disabled={zapisuje} title="Zapisz wpis realizacji"
-                    style={{ height: FIELD_H }}
-                    className="rounded border border-teal-500/40 px-2.5 text-base font-semibold text-teal-300 hover:bg-teal-500/10 disabled:opacity-50">
-                    {zapisuje ? '…' : 'Zapisz'}
-                </button>
-            );
-            default: return null;
-        }
-    };
+    // `div`, nie `label`: klik w etykietę nad StatusPickerem „klikałby" jego pierwszy przycisk.
+    const wiersz = (etykieta, tresc, { span = 1, wymagane = false } = {}) => (
+        <div className={`flex min-w-0 flex-col gap-1 ${span === 2 ? 'col-span-2' : ''}`}>
+            <span className="text-[length:var(--rn-md)] font-semibold uppercase tracking-wider text-gray-500">
+                {etykieta}{wymagane && <span className="text-red-400"> *</span>}
+            </span>
+            {tresc}
+        </div>
+    );
+    const oferent = wiersz('Oferent', (
+        <div className={PICKER_BOX}>
+            <SupplierPicker dark size="sm" shortNames textClass={FIELD_FONT} value={draft.supplierId} onChange={sup => set('supplierId', sup?.id ?? null)} />
+        </div>
+    ), { span: withCard ? 1 : 2 });
+    const btn = 'rounded-xl px-5 py-2 text-[length:var(--rn-md)] font-bold uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50';
 
-    return (
-        <>
-            <tr ref={rowRef} className="bg-teal-500/[.06]">
-                {cols.map(c => (
-                    <td key={c[0]} className={`${obca ? '' : 'border-b'} border-white/[.04] px-2 py-1.5 align-top ${c[3] ? 'text-right tabular-nums' : ''}`}>
-                        {cellOf(c[0])}
-                    </td>
-                ))}
-            </tr>
-            {obca && (
-                <CurrencyNoteRow cols={cols} className="bg-teal-500/[.06]">
-                    <ConvertedNote amount={parsePriceInput(draft.unitCost)} cur={draft.currency} rate={kurs === undefined ? undefined : kurs?.rate} rateDate={kurs?.date} />
-                </CurrencyNoteRow>
-            )}
-            {brak.length > 0 && (
-                <tr ref={errRef} className="bg-teal-500/[.06]">
-                    <td colSpan={cols.length} className="border-b border-red-400/30 px-2 py-1.5 text-[length:var(--rn-lg)] font-semibold text-red-300">
-                        Wpis NIE został zapisany — uzupełnij lub popraw: {brak.map(k => BRAK_ETYKIETY_NEW[k] || k).join(', ')}.
-                    </td>
-                </tr>
-            )}
-            {ostrzezenie && createPortal(
+    // Portal do `body` — wewnątrz szuflady modal dziedziczyłby jej `overflow` i przyciski
+    // wierszy pod spodem. `rn-fluid`, bo zmienne skali (`--rn-*`) żyją na kontenerze zakładki.
+    return createPortal(
+        <div className="rn-fluid fixed inset-0 z-[130] overflow-y-auto bg-[#05070bcc] backdrop-blur-sm"
+            onClick={e => e.stopPropagation()}>
+            <div className="flex min-h-full items-center justify-center p-4"
+                onMouseDown={e => { if (e.target === e.currentTarget) sprobujZamknac(); }}>
+                <div ref={boxRef} role="dialog" aria-modal="true" aria-label={`${addEntryLabel(node.type)} — ${node.name}`}
+                    className="w-full max-w-3xl rounded-2xl border border-teal-500/30 bg-[#0b0f17] text-gray-200 shadow-2xl">
+                    <div className="flex items-start gap-3 border-b border-white/[.07] px-6 pt-5 pb-3">
+                        <div className="min-w-0 flex-1">
+                            <div className="text-[length:var(--rn-lg)] font-bold uppercase tracking-[0.14em] text-teal-300">{addEntryLabel(node.type)}</div>
+                            <div className="mt-1 truncate text-[length:var(--rn-xl)] text-gray-100" title={node.name}>{node.name}</div>
+                        </div>
+                        <button type="button" onClick={onClose} title="Zamknij bez zapisu"
+                            className="rounded-lg p-1.5 text-gray-500 hover:bg-white/[.06] hover:text-gray-200">
+                            <X size={20} />
+                        </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-3 px-6 py-4">
+                        {wiersz('Data', pole('entryDate', 'font-mono text-teal-300', { label: 'Data zdarzenia' }))}
+                        {wiersz('Dokument', pole('docNumber', 'font-mono', { placeholder: 'FV / PZ', label: 'Numer dokumentu' }))}
+                        {withCard ? (
+                            <>
+                                {oferent}
+                                {wiersz('EAN', pole('ean', 'font-mono', { placeholder: 'EAN', label: 'Kod EAN' }))}
+                                {wiersz('Producent', pole('manufacturer', '', { placeholder: 'producent', label: 'Producent' }), { wymagane: true })}
+                                {wiersz('Model', pole('model', '', { placeholder: 'model', label: 'Model' }), { wymagane: true })}
+                            </>
+                        ) : (
+                            <>
+                                {oferent}
+                                {wiersz('Zakres', pole('scope', '', { placeholder: 'zakres — co obejmuje', label: 'Zakres' }), { span: 2, wymagane: true })}
+                            </>
+                        )}
+                        {wiersz(`Ilość${node.unit ? ` (${node.unit})` : ''}`, pole('qty', 'text-right font-mono', { label: 'Ilość wpisu', sanitize: true }), { wymagane: true })}
+                        {wiersz('Koszt jedn.', (
+                            <div>
+                                <div className="flex items-center gap-1">
+                                    {pole('unitCost', 'text-right font-mono', { label: obca ? `Koszt jednostkowy w ${draft.currency}` : 'Koszt jednostkowy', sanitize: true })}
+                                    <CurrencyPill value={draft.currency} disabled={zapisuje} onChange={v => set('currency', v)} />
+                                </div>
+                                {obca && <ConvertedNote amount={parsePriceInput(draft.unitCost)} cur={draft.currency} rate={kurs === undefined ? undefined : kurs?.rate} rateDate={kurs?.date} />}
+                            </div>
+                        ), { wymagane: true })}
+                        {wiersz('Wartość', (
+                            <div style={{ height: FIELD_H }} className={`flex items-center font-mono tabular-nums text-red-400 ${FIELD_FONT}`}>
+                                {fmtZl(wartosc)} {currencySymbol()}
+                            </div>
+                        ))}
+                        {wiersz('Status', <StatusPicker value={draft.status} alwaysOpen onChange={v => set('status', v)} />)}
+                        {wiersz('Komentarz', pole('comment', '', { placeholder: 'komentarz — co zrobione', label: 'Komentarz wpisu' }), { span: 2 })}
+                    </div>
+                    {brak.length > 0 && (
+                        <div className="mx-6 mb-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[length:var(--rn-lg)] font-semibold text-red-300">
+                            Wpis NIE został zapisany — uzupełnij lub popraw: {brak.map(k => BRAK_ETYKIETY_NEW[k] || k).join(', ')}.
+                        </div>
+                    )}
+                    <div className="flex justify-end gap-2 border-t border-white/[.07] px-6 py-4">
+                        <button type="button" onClick={onClose} disabled={zapisuje}
+                            className={`${btn} bg-white/[.06] text-gray-300 hover:bg-white/10`}>Anuluj</button>
+                        <button type="button" onClick={submit} disabled={zapisuje}
+                            className={`${btn} bg-teal-500/20 text-teal-200 hover:bg-teal-500/30`}>
+                            {zapisuje ? 'Zapisuję…' : 'Zapisz'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {ostrzezenie && (
                 <UnsavedEntryModal boxRef={modalRef} nazwa={node.name}
                     onSave={() => { setOstrzezenie(false); submit(); }}
                     onDiscard={() => { setOstrzezenie(false); onClose(); }}
-                    onBack={() => {
-                        setOstrzezenie(false);
-                        rowRef.current?.querySelector('[data-entry-field]')?.focus();
-                    }} />,
-                document.body,
+                    onBack={() => { setOstrzezenie(false); pierwszePole(); }} />
             )}
-        </>
+        </div>,
+        document.body,
     );
 }
 
