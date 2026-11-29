@@ -295,6 +295,7 @@ Plan: `docs/REALIZACJA-MVP-PLAN.md`. Kokpit + Macierz w zakładce „Realizacja�
 | ui-funkcja | eksportPozycjiXlsx | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-xlsx |
 | ui-funkcja | dodajArkusz (eksport pozycji) | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-arkusz |
 | ui-funkcja | wypelnijPodsumowanie (eksport pozycji) | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-podsumowanie |
+| ui-kolumna | Planowane fakturowanie (eksport pozycji) | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-fakturowanie |
 | ui-funkcja | glownaOf (gałąź główna w eksporcie) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-eksport-glowna-galaz |
 | ui-input | PoleCzatu | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-pole-czatu |
 | ui-sekcja | DrogaPasek | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-droga-pasek |
@@ -304,6 +305,7 @@ Plan: `docs/REALIZACJA-MVP-PLAN.md`. Kokpit + Macierz w zakładce „Realizacja�
 | ui-tabela | Macierz | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz |
 | ui-input | filtr tekstowy Macierzy (bezOgonkow) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz-filtr |
 | ui-dropdown | filtr statusu Macierzy (Zakup / Roboty) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz-filtr-statusu |
+| ui-kolumna | Fakt. plan. (Macierz) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-macierz-fakturowanie |
 | ui-sekcja | RozwinietaPozycja | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-rozwinieta-pozycja |
 | ui-dropdown | OsWybor | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-os-wybor |
 | ui-sekcja | Kokpit | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-kokpit |

@@ -1633,7 +1633,7 @@ function Macierz({ grupy, rowOf, pelne, canSeeMoney, onOtworz, onZoom }) {
             return bezOgonkow([
                 l.name, l.shortName, TYPE_META[l.type]?.label || l.type, l.owner,
                 ...drogaPozycji(l).etapy, osEtykieta(l, 'purchase'), osEtykieta(l, 'exec'),
-                canSeeMoney ? fmtZl(r.planWydatkow) : '', canSeeMoney && r.value ? fmtZl(r.value) : '',
+                canSeeMoney ? fmtZl(r.planWydatkow) : '', canSeeMoney && r.value ? fmtZl(r.value) : '', canSeeMoney ? fmtZl(offerPriceOf(l)) : '',
             ].join(' '));
         };
         const pasujeStatus = (l) => (!statusZakupu || osEtykieta(l, 'purchase') === statusZakupu)
@@ -1651,7 +1651,7 @@ function Macierz({ grupy, rowOf, pelne, canSeeMoney, onOtworz, onZoom }) {
         if (statusRobot && !opcjeStatusow.exec.some(([e]) => e === statusRobot)) setStatusRobot('');
     }, [opcjeStatusow, statusZakupu, statusRobot]);
     const wyczysc = () => { setFiltrTekst(''); setStatusZakupu(''); setStatusRobot(''); };
-    const kolumn = canSeeMoney ? 6 : 3;
+    const kolumn = canSeeMoney ? 7 : 3;
     if (!grupy.length) return <div className="empty">Brak pozycji w tej gałęzi.</div>;
     const trafien = widoczne.reduce((s, g) => s + g.liscie.length, 0);
     const SelectStatusu = ({ axis, value, onChange, etykieta }) => (opcjeStatusow[axis].length > 0 && (
@@ -1677,6 +1677,9 @@ function Macierz({ grupy, rowOf, pelne, canSeeMoney, onOtworz, onZoom }) {
                 <tr>
                     <th>Pozycja</th>
                     <th>Droga pozycji</th>
+                    {/* @anchor realizacja-macierz-fakturowanie — planowane fakturowanie pozycji = cena ofertowa (`offerPriceOf`),
+                        ta sama liczba co „Przychód (oferta)” w Kokpicie i kolumna w eksporcie Excel. */}
+                    {canSeeMoney && <th className="num" title="Planowane fakturowanie — cena ofertowa pozycji (pozycja spoza baseline: 0)">Fakt. plan.</th>}
                     {canSeeMoney && <th className="num">Plan</th>}
                     {canSeeMoney && <th className="num">Real.</th>}
                     {canSeeMoney && <th className="num">Różn.</th>}
@@ -1698,7 +1701,7 @@ function Macierz({ grupy, rowOf, pelne, canSeeMoney, onOtworz, onZoom }) {
                             <tr className="grp">
                                 <td colSpan={kolumn} title={galaz.name}>
                                     <button onClick={() => onZoom(galaz.id)} title={`${galaz.name} — pokaż tylko tę gałąź`}>{nazwaWyswietlana(galaz, pelne)}</button>
-                                    <span className="mono" style={{ fontWeight: 400 }}> · {liscie.length} poz.{canSeeMoney ? ` · ${fmtZl(liscie.reduce((s, l) => s + rowOf(l).planValue, 0))} ${currencySymbol()}` : ''}</span>
+                                    <span className="mono" style={{ fontWeight: 400 }}> · {liscie.length} poz.{canSeeMoney ? ` · plan ${fmtZl(liscie.reduce((s, l) => s + rowOf(l).planValue, 0))} ${currencySymbol()} · fakt. ${fmtZl(liscie.reduce((s, l) => s + offerPriceOf(l), 0))} ${currencySymbol()}` : ''}</span>
                                     <MilestonyChipy milestony={milestony} pelne={pelne} onOtworz={onOtworz} />
                                 </td>
                             </tr>
@@ -1714,6 +1717,7 @@ function Macierz({ grupy, rowOf, pelne, canSeeMoney, onOtworz, onZoom }) {
                                             <span className="typ">{TYPE_META[l.type]?.label || l.type}{l.owner ? ` · ${l.owner}` : ''}</span>
                                         </td>
                                         <td><DrogaPasek node={l} /></td>
+                                        {canSeeMoney && <td className="num" title="Planowane fakturowanie">{fmtZl(offerPriceOf(l))}</td>}
                                         {canSeeMoney && <td className="num">{fmtZl(r.planWydatkow)}</td>}
                                         {canSeeMoney && <td className="num">{r.value ? fmtZl(r.value) : '—'}</td>}
                                         {canSeeMoney && <td className="num" style={{ fontSize: 12 }}>
