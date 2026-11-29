@@ -1,7 +1,8 @@
 // Prosty eksport pozycji WBS z Realizacji: jedna pozycja = jeden wiersz podsumowania, pod nim
 // jej wpisy zakupu / wykonania (`LeafActual`) z kwotą i komentarzem. Kwota pozycji jest ŻYWĄ
 // formułą SUM po wierszach pod nią, kwota zakupu = ilość × koszt jedn. (zasada eksportów Excel)
-// — po poprawce liczby w arkuszu wszystko przelicza się samo. Dwa arkusze:
+// — po poprawce liczby w arkuszu wszystko przelicza się samo. Trzy arkusze:
+//   „Podsumowanie"          — gałęzie główne: plan, realizacja na dzień i różnica (SUMIFS z arkusza wyniku),
 //   „Wynik na dzień DD.MM"  — tylko koszty poniesione (zakupy planowe i pozaplanowe),
 //   „Wyniki prognozowane"   — to samo plus wiersz „Prognoza" pozycji, czyli koszt całkowity.
 import ExcelJS from 'exceljs';
@@ -16,14 +17,21 @@ const wartoscWpisu = (e) => (Number(e.qty) || 0) * (Number(e.unitCost) || 0);
 
 // @anchor eksport-pozycji-xlsx — `liscie` = pozycje w kolejności WBS, `rowOf`/`actualsOf` z `useRealizationData`,
 // `galazOf(l)` = ścieżka gałęzi pozycji. Pozycja „poza baseline" (`_outOfBaseline`) ma plan 0.
-export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, orderName = '', zakres = '' }) {
+// `glownaOf(l)` = { klucz, nazwa, wprost } gałęzi głównej pozycji (`realizacja-eksport-glowna-galaz`).
+export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, glownaOf = null, orderName = '', zakres = '' }) {
     const wb = new ExcelJS.Workbook();
     // Wyniki 0 ExcelJS zapisuje bez wartości — Excel ma przeliczyć formuły przy otwarciu.
     wb.calcProperties.fullCalcOnLoad = true;
     const dzis = new Date();
     const ddmm = `${String(dzis.getDate()).padStart(2, '0')}.${String(dzis.getMonth() + 1).padStart(2, '0')}`;
-    dodajArkusz(wb, `Wynik na dzień ${ddmm}`, { liscie, rowOf, actualsOf, galazOf, zPrognoza: false });
+    // Kolejność zakładek = kolejność `addWorksheet`: podsumowanie otwiera plik, ale liczy się z arkusza wyniku.
+    const ps = wb.addWorksheet('Podsumowanie', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const wsWynik = dodajArkusz(wb, `Wynik na dzień ${ddmm}`, { liscie, rowOf, actualsOf, galazOf, zPrognoza: false });
     dodajArkusz(wb, 'Wyniki prognozowane', { liscie, rowOf, actualsOf, galazOf, zPrognoza: true });
+    wypelnijPodsumowanie(ps, wsWynik, {
+        liscie, rowOf, actualsOf, ddmm, zakres,
+        glownaOf: glownaOf || ((l) => ({ klucz: galazOf(l), nazwa: galazOf(l), wprost: true })),
+    });
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -43,6 +51,85 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
     a.download = `${plik}_zakupy.xlsx`;
     a.click();
     URL.revokeObjectURL(a.href);
+}
+
+// @anchor eksport-pozycji-podsumowanie — arkusz „Podsumowanie": wiersz = gałąź główna (pierwsza pod zoomem),
+// plan i realizacja na dzień jako SUMIFS po wierszach „Pozycja" arkusza wyniku — gałąź = dokładnie jej ścieżka
+// albo ścieżka + „ › *" (podgałęzie); różnica = realizacja − plan. Pozycje leżące wprost w zoomie mają własny wiersz.
+function wypelnijPodsumowanie(ps, wsWynik, { liscie, rowOf, actualsOf, glownaOf, ddmm, zakres }) {
+    ps.columns = [
+        { header: 'Gałąź główna', key: 'galaz', width: 48 },
+        { header: 'Pozycje', key: 'ile', width: 10 },
+        { header: 'Plan', key: 'plan', width: 18 },
+        { header: `Realizacja na dzień ${ddmm}`, key: 'real', width: 22 },
+        { header: 'Różnica (realizacja − plan)', key: 'delta', width: 24 },
+    ];
+    const naglowek = ps.getRow(1);
+    naglowek.font = { bold: true };
+    naglowek.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
+    naglowek.alignment = { vertical: 'middle', wrapText: true };
+
+    // Gałęzie w kolejności WBS (pierwsze wystąpienie pozycji), liczby policzone też w JS — jako wynik formuł.
+    const grupy = new Map();
+    for (const l of liscie) {
+        const g = glownaOf(l);
+        const k = `${g.wprost ? 1 : 0}|${g.klucz}`;
+        if (!grupy.has(k)) grupy.set(k, { ...g, ile: 0, plan: 0, real: 0 });
+        const x = grupy.get(k);
+        x.ile += 1;
+        x.plan += R2(rowOf(l).planValue);
+        x.real += R2(actualsOf(l).filter(e => entryStatusOf(e) !== ENTRY_STATUS.FORECAST).reduce((s, e) => s + wartoscWpisu(e), 0));
+    }
+
+    const arkusz = `'${wsWynik.name.replace(/'/g, "''")}'`;
+    const kol = (k) => { const c = wsWynik.getColumn(k).letter; return `${arkusz}!$${c}:$${c}`; };
+    // Kryterium SUMIFS: „=" wymusza równość (nazwa nie zostanie wzięta za operator), ~ zdejmuje znaczenie * ? ~.
+    const kryt = (t) => `"=${String(t).replace(/[~*?]/g, '~$&').replace(/"/g, '""')}"`;
+    const L = (k) => ps.getColumn(k).letter;
+    const pierwszy = 2;
+    for (const g of grupy.values()) {
+        const n = ps.rowCount + 1;
+        const war = (wzor) => `${kol('rodzaj')},"Pozycja",${kol('galaz')},${wzor}`;
+        const suma = (k) => (g.wprost
+            ? `SUMIFS(${kol(k)},${war(kryt(g.klucz))})`
+            : `SUMIFS(${kol(k)},${war(kryt(g.klucz))})+SUMIFS(${kol(k)},${war(kryt(`${g.klucz} › `).replace(/"$/, '*"'))})`);
+        const licz = g.wprost
+            ? `COUNTIFS(${war(kryt(g.klucz))})`
+            : `COUNTIFS(${war(kryt(g.klucz))})+COUNTIFS(${war(kryt(`${g.klucz} › `).replace(/"$/, '*"'))})`;
+        ps.addRow({
+            galaz: g.wprost ? (zakres ? `${zakres} — pozycje bez podgałęzi` : (g.klucz || 'Pozycje bez gałęzi')) : g.nazwa,
+            ile: { formula: licz, result: g.ile },
+            plan: { formula: suma('plan'), result: R2(g.plan) },
+            real: { formula: suma('real'), result: R2(g.real) },
+            delta: { formula: `${L('real')}${n}-${L('plan')}${n}`, result: R2(g.real - g.plan) },
+        });
+    }
+    const ostatni = ps.rowCount;
+    const sumy = [...grupy.values()].reduce((s, g) => ({ ile: s.ile + g.ile, plan: s.plan + g.plan, real: s.real + g.real }), { ile: 0, plan: 0, real: 0 });
+    const n = ostatni + 1;
+    const razem = ps.addRow({
+        galaz: 'Razem',
+        ile: { formula: `SUM(${L('ile')}${pierwszy}:${L('ile')}${ostatni})`, result: sumy.ile },
+        plan: { formula: `SUM(${L('plan')}${pierwszy}:${L('plan')}${ostatni})`, result: R2(sumy.plan) },
+        real: { formula: `SUM(${L('real')}${pierwszy}:${L('real')}${ostatni})`, result: R2(sumy.real) },
+        delta: { formula: `${L('real')}${n}-${L('plan')}${n}`, result: R2(sumy.real - sumy.plan) },
+    });
+    razem.font = { bold: true };
+    razem.eachCell({ includeEmpty: true }, c => { c.border = { top: { style: 'thin' } }; });
+    ps.addRow({});
+    const opis = ps.addRow({ galaz: `Realizacja = zakupy poniesione (planowe i pozaplanowe) bez prognozy, liczone formułami z arkusza „${wsWynik.name}”. Różnica > 0 = przekroczenie planu.` });
+    opis.getCell('galaz').font = { italic: true, size: 9, color: { argb: 'FF666666' } };
+
+    ['plan', 'real', 'delta'].forEach(k => { ps.getColumn(k).numFmt = excelMoneyFmt(); });
+    ps.getColumn('galaz').alignment = { wrapText: true, vertical: 'top' };
+    opis.getCell('galaz').alignment = { wrapText: false };
+    ps.addConditionalFormatting({
+        ref: `${L('delta')}${pierwszy}:${L('delta')}${n}`,
+        rules: [
+            { type: 'cellIs', operator: 'greaterThan', formulae: ['0.005'], style: { font: { color: { argb: CZERWONY } } } },
+            { type: 'cellIs', operator: 'lessThan', formulae: ['-0.005'], style: { font: { color: { argb: 'FF00863D' } } } },
+        ],
+    });
 }
 
 // @anchor eksport-pozycji-arkusz — jeden arkusz eksportu. `zPrognoza`: pod zakupami pozycji wiersz „Prognoza"
@@ -104,7 +191,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
             : r.entries.length ? 'tylko wpisy prognozowane' : 'brak zakupów');
         const pozycja = ws.addRow({
             rodzaj: 'Pozycja',
-            galaz: galazOf(l),
+            galaz: galazOf(l) || null, // pusta komórka (nie "") — kryterium "=" w Podsumowaniu łapie tylko puste
             nazwa: l.name || '',
             typ: TYPE_META[l.type]?.label || l.type || '',
             zrodlo: poza ? 'poza baseline' : 'baseline',
@@ -126,7 +213,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
             const produkt = [e.manufacturer, e.model].filter(Boolean).join(' ') || e.scope || '';
             const w = ws.addRow({
                 rodzaj: 'Zakup',
-                galaz: galazOf(l),
+                galaz: galazOf(l) || null,
                 nazwa: `   ↳ ${l.name || ''}`,
                 typ: TYPE_META[l.type]?.label || l.type || '',
                 status: ENTRY_STATUS_META[st]?.label || st,
@@ -154,7 +241,7 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
             const unikalne = (xs) => [...new Set(xs.filter(Boolean))].join(', ');
             const w = ws.addRow({
                 rodzaj: 'Prognoza',
-                galaz: galazOf(l),
+                galaz: galazOf(l) || null,
                 nazwa: `   ↳ ${l.name || ''} — prognoza`,
                 typ: TYPE_META[l.type]?.label || l.type || '',
                 status: ENTRY_STATUS_META.FORECAST.label,
@@ -217,4 +304,5 @@ function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }
         ],
     });
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: ostatni, column: ws.columnCount } };
+    return ws;
 }

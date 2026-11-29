@@ -614,16 +614,29 @@ export default function RealizacjaPanel({
         setEksportuje(true);
         try {
             const { eksportPozycjiXlsx } = await import('./eksportPozycjiXlsx');
-            const galazOf = (l) => {
+            // Gałęzie od korzenia do gałęzi pozycji (bez syntetycznego korzenia zamówienia).
+            const lancuch = (l) => {
                 const out = [];
                 const seen = new Set();
                 let id = l.branchId;
                 while (id && id !== SYNTHETIC_ROOT && idx.nodeById[id] && !seen.has(id)) {
                     seen.add(id);
-                    out.unshift(nazwaWyswietlana(idx.nodeById[id], true));
+                    out.unshift(id);
                     id = idx.nodeById[id].parentId;
                 }
-                return out.join(' › ');
+                return out;
+            };
+            const sciezka = (ids) => ids.map(id => nazwaWyswietlana(idx.nodeById[id], true)).join(' › ');
+            const galazOf = (l) => sciezka(lancuch(l));
+            // @anchor realizacja-eksport-glowna-galaz — gałąź główna pozycji w zakresie eksportu: pierwsza gałąź
+            // pod zoomem (na całym zamówieniu — gałąź najwyższego poziomu). `klucz` = jej ścieżka w kolumnie „Gałąź”,
+            // `wprost` = pozycja leży bezpośrednio w zoomie, bez podgałęzi.
+            const glownaOf = (l) => {
+                const ids = lancuch(l);
+                const iz = zakresId === SYNTHETIC_ROOT ? -1 : ids.indexOf(zakresId);
+                const glowna = ids[iz + 1];
+                if (!glowna) return { klucz: sciezka(ids), wprost: true };
+                return { klucz: sciezka(ids.slice(0, iz + 2)), nazwa: nazwaWyswietlana(idx.nodeById[glowna], true), wprost: false };
             };
             // Kolejność drzewa WBS: pozycje leżące wprost w gałęzi, potem jej podgałęzie (lista z API
             // jest płaska i przeplata gałęzie, rodzeństwo ma za to właściwą kolejność).
@@ -639,7 +652,7 @@ export default function RealizacjaPanel({
             const wTabeli = new Set(wgDrzewa);
             const pozycje = [...wgDrzewa, ...liscie.filter(l => !wTabeli.has(l))];
             const zoom = zakresId !== SYNTHETIC_ROOT && idx.nodeById[zakresId] ? nazwaWyswietlana(idx.nodeById[zakresId]) : '';
-            await eksportPozycjiXlsx({ liscie: pozycje, rowOf, actualsOf, galazOf, orderName, zakres: zoom });
+            await eksportPozycjiXlsx({ liscie: pozycje, rowOf, actualsOf, galazOf, glownaOf, orderName, zakres: zoom });
         } catch (e) {
             console.error('[RealizacjaPanel] eksport pozycji:', e);
             alert('Nie udało się wygenerować pliku Excel');
