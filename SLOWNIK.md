@@ -293,6 +293,7 @@ Plan: `docs/REALIZACJA-MVP-PLAN.md`. Kokpit + Macierz w zakładce „Realizacja�
 | ui-funkcja | eksportujPozycje | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-eksport-pozycji |
 | ui-przycisk | Excel (nagłówek Realizacji) | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-eksport-przycisk |
 | ui-funkcja | eksportPozycjiXlsx | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-xlsx |
+| ui-funkcja | dodajArkusz (eksport pozycji) | apps/frontend/src/components/shared/realizacja/eksportPozycjiXlsx.js | @anchor eksport-pozycji-arkusz |
 | ui-input | PoleCzatu | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-pole-czatu |
 | ui-sekcja | DrogaPasek | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-droga-pasek |
 | ui-sekcja | SygnalyCell | apps/frontend/src/components/shared/realizacja/RealizacjaPanel.jsx | @anchor realizacja-sygnaly-cell |

@@ -1,7 +1,9 @@
 // Prosty eksport pozycji WBS z Realizacji: jedna pozycja = jeden wiersz podsumowania, pod nim
-// jej wpisy zakupu / wykonania (`LeafActual`) z kwotą i komentarzem. Kwota realizacji pozycji
-// jest ŻYWĄ formułą SUM po wierszach jej zakupów, kwota zakupu = ilość × koszt jedn.
-// (zasada eksportów Excel) — po poprawce liczby w arkuszu wszystko przelicza się samo.
+// jej wpisy zakupu / wykonania (`LeafActual`) z kwotą i komentarzem. Kwota pozycji jest ŻYWĄ
+// formułą SUM po wierszach pod nią, kwota zakupu = ilość × koszt jedn. (zasada eksportów Excel)
+// — po poprawce liczby w arkuszu wszystko przelicza się samo. Dwa arkusze:
+//   „Wynik na dzień DD.MM"  — tylko koszty poniesione (zakupy planowe i pozaplanowe),
+//   „Wyniki prognozowane"   — to samo plus wiersz „Prognoza" pozycji, czyli koszt całkowity.
 import ExcelJS from 'exceljs';
 import { TYPE_META, ENTRY_STATUS, ENTRY_STATUS_META, entryStatusOf, planUnitOf } from '../wbs/realizationShared';
 import { excelMoneyFmt } from '../../../utils/currency';
@@ -9,20 +11,40 @@ import { excelMoneyFmt } from '../../../utils/currency';
 const R2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
 const TLO_POZYCJI = 'FFF2F2F2';
 const CZERWONY = 'FFC00000';
+const BURSZTYN = 'FF9C5700';
+const wartoscWpisu = (e) => (Number(e.qty) || 0) * (Number(e.unitCost) || 0);
 
 // @anchor eksport-pozycji-xlsx — `liscie` = pozycje w kolejności WBS, `rowOf`/`actualsOf` z `useRealizationData`,
-// `galazOf(l)` = ścieżka gałęzi pozycji. Wpisy prognozowane (FORECAST) pomijane: niosą tylko termin
-// dostawy, ich kwota nie jest kosztem. Pozycja „poza baseline" (`_outOfBaseline`) ma plan 0.
+// `galazOf(l)` = ścieżka gałęzi pozycji. Pozycja „poza baseline" (`_outOfBaseline`) ma plan 0.
 export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, orderName = '', zakres = '' }) {
     const wb = new ExcelJS.Workbook();
     // Wyniki 0 ExcelJS zapisuje bez wartości — Excel ma przeliczyć formuły przy otwarciu.
     wb.calcProperties.fullCalcOnLoad = true;
-    const ws = wb.addWorksheet('Pozycje WBS', {
+    const dzis = new Date();
+    const ddmm = `${String(dzis.getDate()).padStart(2, '0')}.${String(dzis.getMonth() + 1).padStart(2, '0')}`;
+    dodajArkusz(wb, `Wynik na dzień ${ddmm}`, { liscie, rowOf, actualsOf, galazOf, zPrognoza: false });
+    dodajArkusz(wb, 'Wyniki prognozowane', { liscie, rowOf, actualsOf, galazOf, zPrognoza: true });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const plik = [orderName || 'zamowienie', zakres].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, '_');
+    a.download = `${plik}_zakupy.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+// @anchor eksport-pozycji-arkusz — jeden arkusz eksportu. `zPrognoza`: pod zakupami pozycji wiersz „Prognoza"
+// = MAX(0, plan − zakupy planowe), ta sama reguła co `realization-by-status` (pozycja zamknięta nie ma prognozy);
+// niesie terminy, dostawców i komentarze wpisów prognozowanych. Kwota pozycji = SUM zakupów + prognozy.
+function dodajArkusz(wb, nazwa, { liscie, rowOf, actualsOf, galazOf, zPrognoza }) {
+    const ws = wb.addWorksheet(nazwa, {
         views: [{ state: 'frozen', ySplit: 1 }],
         properties: { outlineProperties: { summaryBelow: false } },
     });
     ws.columns = [
-        { header: 'Wiersz', key: 'rodzaj', width: 9 },
+        { header: 'Wiersz', key: 'rodzaj', width: 10 },
         { header: 'Gałąź', key: 'galaz', width: 30 },
         { header: 'Pozycja / zakup', key: 'nazwa', width: 46 },
         { header: 'Typ', key: 'typ', width: 12 },
@@ -36,31 +58,40 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
         { header: 'Jedn.', key: 'jedn', width: 7 },
         { header: 'Koszt jedn.', key: 'cena', width: 14 },
         { header: 'Kwota planowana', key: 'plan', width: 16 },
-        { header: 'Kwota realizacji', key: 'real', width: 16 },
-        { header: 'Δ realizacja − plan', key: 'delta', width: 17 },
+        { header: zPrognoza ? 'Kwota z prognozą' : 'Kwota realizacji', key: 'real', width: 16 },
+        { header: zPrognoza ? 'Δ z prognozą − plan' : 'Δ realizacja − plan', key: 'delta', width: 17 },
         { header: 'Komentarz realizacji', key: 'komentarz', width: 60 },
     ];
     const L = (k) => ws.getColumn(k).letter;
-    const FMT = excelMoneyFmt();
     const naglowek = ws.getRow(1);
     naglowek.font = { bold: true };
     naglowek.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
     naglowek.alignment = { vertical: 'middle', wrapText: true };
 
-    let sPlan = { b: 0, p: 0 }, sReal = { b: 0, p: 0 };
+    const sPlan = { b: 0, p: 0 }, sReal = { b: 0, p: 0 };
+    let sZakupy = 0, sPrognoza = 0;
     for (const l of liscie) {
         const { r, planValue, card } = rowOf(l);
         const poza = !!l._outOfBaseline;
         const unit = l.unit || 'szt';
         const planUnit = planUnitOf(l, card);
-        const zakupy = actualsOf(l).filter(e => entryStatusOf(e) !== ENTRY_STATUS.FORECAST)
-            .sort((a, b) => new Date(a.entryDate || 0) - new Date(b.entryDate || 0));
-        const real = R2(zakupy.reduce((s, e) => s + (Number(e.qty) || 0) * (Number(e.unitCost) || 0), 0));
+        const poDacie = (a, b) => new Date(a.entryDate || 0) - new Date(b.entryDate || 0);
+        const wpisy = actualsOf(l);
+        const zakupy = wpisy.filter(e => entryStatusOf(e) !== ENTRY_STATUS.FORECAST).sort(poDacie);
+        const prognozowane = wpisy.filter(e => entryStatusOf(e) === ENTRY_STATUS.FORECAST).sort(poDacie);
+        const prognoza = zPrognoza ? (r.byStatus?.FORECAST || 0) : 0;
+        const wierszPrognozy = zPrognoza && !l.realizationClosed && (prognoza > 0 || prognozowane.length > 0);
+        const poniesione = R2(zakupy.reduce((s, e) => s + wartoscWpisu(e), 0));
+        const real = R2(poniesione + prognoza);
         const plan = R2(planValue);
         if (poza) { sPlan.p += plan; sReal.p += real; } else { sPlan.b += plan; sReal.b += real; }
+        sZakupy += poniesione; sPrognoza += prognoza;
 
         const nr = ws.rowCount + 1;
-        const od = nr + 1, doW = nr + zakupy.length;
+        const pod = zakupy.length + (wierszPrognozy ? 1 : 0);
+        const od = nr + 1, doW = nr + pod;
+        const komentarzPozycji = pod ? '' : (zPrognoza && l.realizationClosed ? 'pozycja zamknięta, brak zakupów'
+            : r.entries.length ? 'tylko wpisy prognozowane' : 'brak zakupów');
         const pozycja = ws.addRow({
             rodzaj: 'Pozycja',
             galaz: galazOf(l),
@@ -71,9 +102,9 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
             jedn: unit,
             cena: planUnit != null ? Number(planUnit) : null,
             plan: planUnit != null ? { formula: `${L('ilosc')}${nr}*${L('cena')}${nr}`, result: plan } : 0,
-            real: zakupy.length ? { formula: `SUM(${L('real')}${od}:${L('real')}${doW})`, result: real } : 0,
+            real: pod ? { formula: `SUM(${L('real')}${od}:${L('real')}${doW})`, result: real } : 0,
             delta: { formula: `${L('real')}${nr}-${L('plan')}${nr}`, result: R2(real - plan) },
-            komentarz: zakupy.length ? '' : (r.entries.length ? 'tylko wpisy prognozowane' : 'brak zakupów'),
+            komentarz: komentarzPozycji,
         });
         pozycja.font = { bold: true };
         pozycja.eachCell({ includeEmpty: true }, c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TLO_POZYCJI } }; });
@@ -96,16 +127,45 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
                 ilosc: Number(e.qty) || 0,
                 jedn: unit,
                 cena: Number(e.unitCost) || 0,
-                real: { formula: `${L('ilosc')}${n}*${L('cena')}${n}`, result: R2((Number(e.qty) || 0) * (Number(e.unitCost) || 0)) },
+                real: { formula: `${L('ilosc')}${n}*${L('cena')}${n}`, result: R2(wartoscWpisu(e)) },
                 komentarz: e.comment || '',
             });
             w.outlineLevel = 1;
             w.font = { color: { argb: 'FF404040' } };
             if (st === ENTRY_STATUS.UNPLANNED) w.getCell('status').font = { color: { argb: CZERWONY } };
         }
+
+        if (wierszPrognozy) {
+            // Prognoza = plan − zakupy planowe (nie mniej niż 0) jako formuła na wierszach powyżej.
+            const ostZakup = nr + zakupy.length;
+            const planowe = zakupy.length
+                ? `-SUMIFS(${L('real')}${od}:${L('real')}${ostZakup},${L('status')}${od}:${L('status')}${ostZakup},"${ENTRY_STATUS_META.PLANNED.label}")`
+                : '';
+            const unikalne = (xs) => [...new Set(xs.filter(Boolean))].join(', ');
+            const w = ws.addRow({
+                rodzaj: 'Prognoza',
+                galaz: galazOf(l),
+                nazwa: `   ↳ ${l.name || ''} — prognoza`,
+                typ: TYPE_META[l.type]?.label || l.type || '',
+                status: ENTRY_STATUS_META.FORECAST.label,
+                data: prognozowane[0]?.entryDate ? new Date(prognozowane[0].entryDate) : null,
+                dostawca: unikalne(prognozowane.map(e => e.supplier?.name)),
+                dokument: unikalne(prognozowane.map(e => e.docNumber)),
+                produkt: unikalne(prognozowane.map(e => [e.manufacturer, e.model].filter(Boolean).join(' ') || e.scope)),
+                real: { formula: `MAX(0,${L('plan')}${nr}${planowe})`, result: R2(prognoza) },
+                komentarz: prognozowane.map(e => {
+                    const d = e.entryDate ? new Date(e.entryDate) : null;
+                    const kiedy = d ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}` : '';
+                    return [kiedy, e.comment].filter(Boolean).join(': ');
+                }).filter(Boolean).join('\n'),
+            });
+            w.outlineLevel = 1;
+            w.font = { italic: true, color: { argb: BURSZTYN } };
+        }
     }
 
-    // Podsumowanie: SUMIFS po wierszach „Pozycja" (zakupy siedzą już w kwocie pozycji) z podziałem na źródło.
+    // Podsumowanie: SUMIFS po wierszach „Pozycja" (zakupy i prognoza siedzą już w kwocie pozycji)
+    // z podziałem na źródło; w arkuszu z prognozą dodatkowo rozbicie na poniesione i prognozę.
     const ostatni = ws.rowCount;
     ws.addRow({});
     const zakresK = (k) => `${L(k)}$2:${L(k)}$${ostatni}`;
@@ -125,8 +185,17 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
     suma('Razem pozycje poza baseline', 'poza baseline', sPlan.p, sReal.p);
     const razem = suma('Razem', null, sPlan.b + sPlan.p, sReal.b + sReal.p);
     razem.getCell('nazwa').border = { top: { style: 'thin' } };
+    if (zPrognoza) {
+        for (const [etykieta, rodzaj, wynik] of [['w tym poniesione (zakupy)', 'Zakup', sZakupy], ['w tym prognoza', 'Prognoza', sPrognoza]]) {
+            const row = ws.addRow({
+                nazwa: etykieta,
+                real: { formula: `SUMIFS(${zakresK('real')},${zakresK('rodzaj')},"${rodzaj}")`, result: R2(wynik) },
+            });
+            row.font = { italic: true, ...(rodzaj === 'Prognoza' ? { color: { argb: BURSZTYN } } : {}) };
+        }
+    }
 
-    ['cena', 'plan', 'real', 'delta'].forEach(k => { ws.getColumn(k).numFmt = FMT; });
+    ['cena', 'plan', 'real', 'delta'].forEach(k => { ws.getColumn(k).numFmt = excelMoneyFmt(); });
     ws.getColumn('data').numFmt = 'yyyy-mm-dd';
     ws.getColumn('komentarz').alignment = { wrapText: true, vertical: 'top' };
     ws.getColumn('nazwa').alignment = { wrapText: true, vertical: 'top' };
@@ -138,13 +207,4 @@ export async function eksportPozycjiXlsx({ liscie, rowOf, actualsOf, galazOf, or
         ],
     });
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: ostatni, column: ws.columnCount } };
-
-    const buf = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    const plik = [orderName || 'zamowienie', zakres].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, '_');
-    a.download = `${plik}_pozycje WBS z zakupami.xlsx`;
-    a.click();
-    URL.revokeObjectURL(a.href);
 }

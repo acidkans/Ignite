@@ -709,7 +709,7 @@ export default function RealizacjaPanel({
                         {/* @anchor realizacja-eksport-przycisk */}
                         {canSeeMoney && (
                             <button className="btn" onClick={eksportujPozycje} disabled={eksportuje || !liscie.length}
-                                title="Excel: pozycje WBS (z baseline i spoza) z kwotą planowaną, pod każdą jej zakupy z kwotami i komentarzami; kwota realizacji pozycji = suma jej zakupów (formuła)">
+                                title="Excel: pozycje WBS (z baseline i spoza) z kwotą planowaną, pod każdą jej zakupy z kwotami i komentarzami; kwota realizacji pozycji = suma jej zakupów (formuła); drugi arkusz „Wyniki prognozowane” dolicza prognozę">
                                 {eksportuje ? 'eksportuję…' : 'Excel'}
                             </button>
                         )}

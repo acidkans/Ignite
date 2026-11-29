@@ -1,3 +1,15 @@
+## 2026-11-29 — feat(realizacja): eksport pozycji WBS z zakupami - arkusz Wynik na dzien DD.MM (poniesione) i nowy arkusz Wyniki prognozowane z wierszem Prognoza pozycji, krotsza nazwa pliku <zamowienie>_zakupy.xlsx (v2026.11.29.1444)
+
+### architektura / API
+- `ui-funkcja` `eksportPozycjiXlsx()` — dwa arkusze: „Wynik na dzień DD.MM” (dotychczasowy, tylko koszty poniesione) i „Wyniki prognozowane”: pod zakupami pozycji wiersz „Prognoza” = `MAX(0, plan − SUMIFS zakupów planowych)` z terminami, dostawcami i komentarzami wpisów prognozowanych; kwota pozycji = SUM zakupów + prognozy, na dole „w tym poniesione” / „w tym prognoza”
+- nazwa pliku skrócona do `<zamówienie>[ - <gałąź>]_zakupy.xlsx`
+
+### słownik
+- dodano `eksport-pozycji-arkusz` — `dodajArkusz()` w `eksportPozycjiXlsx.js`
+
+### wytyczne
+- `ui-funkcja` `eksportPozycjiXlsx` — prognoza pozycji liczona tą samą regułą co `realizationOf` (`byStatus.FORECAST`): pozycja zamknięta (`realizationClosed`) nie dostaje wiersza „Prognoza”; suma arkusza prognozowanego = „Plan wydatków” z Kokpitu, gdy żadna pozycja nie przekroczyła planu zakupami planowymi
+
 ## 2026-11-29 — feat(realizacja): eksport Excel pozycji WBS z zakupami w naglowku Realizacji - pozycja z baseline lub spoza z kwota planowana, kwota realizacji = formula SUM jej zakupow, pod nia zakupy z kwotami i komentarzami (v2026.11.29.1428)
 
 ### architektura / API
